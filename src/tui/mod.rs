@@ -5524,7 +5524,9 @@ fn render_viewed_log_body(
     let text_area_x = area.x.saturating_add(gutter_width);
     let text_area_width = area.width.saturating_sub(gutter_width).max(1);
 
-    for logical_line in first_line..=last_line {
+    let visible_lines = &layout.lines[first_line..=last_line];
+    for (offset, line) in visible_lines.iter().enumerate() {
+        let logical_line = first_line + offset;
         let line_start = index.line_start(logical_line);
         let line_end = line_start.saturating_add(index.line_rows(logical_line));
         let visible_start = line_start.max(scroll);
@@ -5541,7 +5543,7 @@ fn render_viewed_log_body(
             height,
         );
         let local_scroll = visible_start.saturating_sub(line_start);
-        let line_layout = WrappedTextLayout::new(vec![layout.lines[logical_line].clone()]);
+        let line_layout = WrappedTextLayout::new(vec![line.clone()]);
         frame.render_widget(
             line_layout
                 .into_paragraph()

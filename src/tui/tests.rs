@@ -6716,6 +6716,29 @@ fn wrapped_line_index_maps_visual_rows_back_to_source_lines() {
 }
 
 #[test]
+fn wrapped_log_scroll_pairs_continuation_text_with_its_source_line_number() {
+    let mut state = test_state();
+    state.focus = Pane::Response;
+    state.viewed_log = Some(ViewedLog {
+        kind: LogListingKind::Session,
+        path: PathBuf::from("wrapped.session.log"),
+        label: "wrapped.session.log".to_owned(),
+    });
+    state.response = ResponseState::masked("first\n0123456789continued\nthird\nfourth");
+    state.response_scroll = 2;
+    let theme = state.theme;
+
+    // Ten text columns put "continued" on the second visual row of source line 2.
+    let mut terminal = Terminal::new(TestBackend::new(15, 4)).unwrap();
+    terminal
+        .draw(|frame| render_response(frame, frame.area(), &mut state, &theme))
+        .unwrap();
+    let rows = buffer_rows(terminal.backend().buffer());
+    assert!(rows[1].contains("2  continued"), "{rows:?}");
+    assert!(rows[2].contains("3  third"), "{rows:?}");
+}
+
+#[test]
 fn wrapped_log_scroll_reaches_bottom_and_retains_source_line_identity() {
     let mut state = test_state();
     state.focus = Pane::Response;

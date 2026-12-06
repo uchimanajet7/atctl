@@ -256,7 +256,6 @@ cargo update
 if ! cargo upgrade \
   "${cargo_upgrade_args[@]}" \
   --ignore-rust-version \
-  --dry-run \
   --locked; then
   echo "A newer stable direct Cargo dependency remains or the latest-version check failed." >&2
   exit 65
