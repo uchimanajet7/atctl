@@ -4,7 +4,14 @@ Notable changes to `atctl` are documented here for users and source builders.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 
-## Unreleased
+## 0.3.0 - 2026-12-12
+
+### Added
+
+- Load `examples/presets/quectel.toml` to use four new Quectel band scan
+  presets. `band-scan-config-quectel` reads the scan settings,
+  `band-scan-lte-quectel` selects LTE, `band-scan-all-quectel` selects all
+  2G/3G/4G bands, and `band-scan-quectel` runs the scan.
 
 ### Changed
 

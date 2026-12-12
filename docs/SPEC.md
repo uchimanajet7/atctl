@@ -4634,7 +4634,7 @@ release tag version without the leading `v` matches `Cargo.toml`
 
 REQ-PKG-038A: The source repository release workflow MUST expose a manual
 `workflow_dispatch` operation with a required `release_tag` input such as
-`v0.2.1` so an operator can start the source repository release from the GitHub
+`v0.3.0` so an operator can start the source repository release from the GitHub
 Actions Web UI without manually creating a GitHub Release page or copying
 release notes. The operator MUST select `main` in the Web UI. `release_tag`
 identifies the tag name and version; it MUST NOT select the release source

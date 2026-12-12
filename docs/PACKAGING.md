@@ -166,7 +166,7 @@ Release notes:
   migration, and release-review rules in
   [DEVELOPMENT.md](DEVELOPMENT.md#changelog-entries).
 - The released-version section heading must include the package version and a
-  `YYYY-MM-DD` publication date, for example `## 0.2.1 - YYYY-MM-DD`. Use the
+  `YYYY-MM-DD` publication date, for example `## 0.3.0 - YYYY-MM-DD`. Use the
   actual date on which the release is published.
 - The release workflow fails before tag or GitHub Release publication when the
   tag version does not match `Cargo.toml` or when `CHANGELOG.md` does not
@@ -178,15 +178,16 @@ Release notes:
 
 GitHub Web UI release operation:
 
-1. Decide the release version, update `Cargo.toml`, and curate the matching
-   `CHANGELOG.md` section with the actual publication date.
+1. Set the package version in `Cargo.toml`, update the `atctl` entry in
+   `Cargo.lock`, and date the matching `CHANGELOG.md` section with the actual
+   publication date.
 2. Confirm that those release changes are on `main`.
 3. Open the source repository on GitHub.
 4. Open **Actions**.
 5. Select the **Release** workflow.
 6. Select **Run workflow**.
 7. Select `main` in the branch selector.
-8. Enter `release_tag`, for example `v0.2.1`.
+8. Enter `release_tag`, for example `v0.3.0`.
 9. Run the workflow.
 
 The workflow first rejects any dispatch whose ref is not `refs/heads/main` in a
@@ -260,7 +261,7 @@ release_output_dir="$(mktemp -d)"
 CARGO_TARGET_DIR="${release_target_dir}" \
   cargo build --release --locked --target aarch64-apple-darwin
 scripts/release/package-release.sh \
-  0.2.1 \
+  0.3.0 \
   aarch64-apple-darwin \
   "${release_target_dir}/aarch64-apple-darwin/release/atctl" \
   "${release_output_dir}"
@@ -317,7 +318,7 @@ repository release archive. Use this review baseline:
 class Atctl < Formula
   desc "CLI/TUI AT command controller for USB cellular modems"
   homepage "https://github.com/uchimanajet7/atctl"
-  url "https://github.com/uchimanajet7/atctl/archive/refs/tags/v0.2.1.tar.gz"
+  url "https://github.com/uchimanajet7/atctl/archive/refs/tags/v0.3.0.tar.gz"
   sha256 "<source archive sha256>"
   license "MIT"
 
@@ -441,73 +442,27 @@ The source release workflow does not update the Homebrew tap.
 
 ### Homebrew Tap Repository
 
-After the source release is available, continue in
-`https://github.com/uchimanajet7/homebrew-atctl`:
+After the source release is available, start the update in the Homebrew tap.
 
-Before the first automatic publication, configure the tap repository once:
+1. Run [Update Formula PR](https://github.com/uchimanajet7/homebrew-atctl/actions/workflows/update-formula-pr.yml)
+   from `main` with the released source tag, for example `v0.3.0`. Leave
+   **Publish bottles after Formula CI succeeds** checked to publish bottles.
+2. Inspect `Formula/atctl.rb` at the generated pull request's head commit.
+   Verify the tagged source archive URL and its SHA-256. The Formula targets
+   Apple Silicon macOS, depends on `libusb` at runtime, and uses Rust and
+   `pkgconf` for source builds as specified in [SPEC.md](SPEC.md).
+3. Select **Approve workflows to run** for that commit. When **Formula CI**
+   succeeds, its final job starts **Publish Bottles** automatically. For a
+   Formula change with publication enabled, the workflow checks the commit,
+   CI run, and bottle artifact, publishes the bottles, pushes the updated
+   Formula and bottle metadata to `main`, and closes the pull request.
 
-1. Create the GitHub Environment `homebrew-publication` and add
-   `uchimanajet7` as a required reviewer. Keep **Prevent self-review** disabled
-   so the repository owner can approve a manually dispatched publication.
-
-The tap workflow reads the current Environment configuration and refuses to
-request or perform publication if the environment, required reviewer, or
-manual-run self-review setting does not match this contract.
-
-For each release:
-
-1. Open **Actions** and run **Update Formula PR** from `main`. Enter the released
-   source tag and leave **Publish bottles after Formula CI succeeds** checked to
-   request bottle publication. The checkbox is checked by default.
-2. Review the generated `Formula/atctl.rb` change, including the source archive
-   URL, SHA-256, platform restrictions, and dependencies at the exact pull
-   request head commit.
-3. If GitHub displays **Approve workflows to run**, approve it and wait for
-   **Formula CI** to succeed. This approval only permits CI to run; it does not
-   publish bottles or merge the pull request.
-4. When the checkbox was enabled, the successful **Formula CI** run's final
-   **Request bottle publication** job sends an explicit publication request and
-   starts **Publish Bottles**. Review the pull request, successful Formula CI
-   run, and exact head SHA shown for the `homebrew-publication` deployment, then
-   select **Approve and deploy**.
-5. Do not manually merge the Formula pull request first. After approval,
-   **Publish Bottles** revalidates the open PR, current head SHA, changed files,
-   and publication request; it then publishes the bottle artifacts and pushes
-   the Formula and bottle metadata to `main`.
-6. If the pull request head changes before publication, review the new commit,
-   rerun **Update Formula PR**, and approve the new **Formula CI** run. An older
-   pending publication is rejected during post-approval revalidation.
-
-If bottle publication is intentionally not required, clear the checkbox when
-running **Update Formula PR**. Formula CI still runs and records that publication
-is disabled, but it does not start **Publish Bottles**. No publication approval,
-bottle publication, or `main` update is requested. Manually merge the reviewed
-Formula pull request after its checks succeed.
-
-To enable publication later without changing the Formula commit, rerun **Update
-Formula PR** with the checkbox enabled. When that exact pull request head already
-has a successful **Formula CI** run and an unexpired bottle artifact, the updater
-reuses that run and starts **Publish Bottles** immediately; Formula CI does not
-need another approval. If no usable successful run exists, run or rerun Formula
-CI for the exact head first.
-
-The separate manual path remains available: open **Publish Bottles**, select
-`main`, and copy the `pull_request` number and full 40-character `head_sha` from
-the generated PR's **Bottle publication** section. Manual publication uses the
-same `homebrew-publication` approval and post-approval validation.
-
-The Formula update must satisfy the applicable [SPEC.md](SPEC.md) requirements:
-macOS on Apple Silicon, `libusb` as a runtime dependency, Rust and `pkgconf` as
-source-build dependencies, and a source-build fallback using the tagged source
-archive.
-Bottle publication remains an explicit tap-repository action and is not a side
-effect of the Rust source release. The explicit head SHA follows Homebrew's
-recommended `brew pr-pull --head-sha` safety check: publication fails instead
-of accepting a pull request head that changed after review. The tap's automatic
-handoff uses GitHub's documented `repository_dispatch` exception for events
-created with `GITHUB_TOKEN`; the receiving workflow revalidates the successful
-Formula CI run, bottle artifact, exact PR head, Formula-only change set, and
-enabled marker before requesting deployment approval.
+For a source-only update, clear the checkbox in step 1. After CI succeeds,
+**Publish Bottles** reads that setting and leaves the pull request open for
+manual merge. To publish bottles on a retry, rerun **Update Formula PR** with
+the checkbox enabled and approve CI for the new head commit. The
+[tap release guide](https://github.com/uchimanajet7/homebrew-atctl#release-update-flow)
+covers retries and requests for a Formula already current on `main`.
 
 References:
 
@@ -515,8 +470,6 @@ References:
 - https://docs.github.com/actions/managing-workflow-runs/manually-running-a-workflow
 - https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow
 - https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event
-- https://docs.github.com/en/actions/how-tos/managing-workflow-runs-and-deployments/managing-deployments/reviewing-deployments
-- https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments
 - https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap
 - https://docs.brew.sh/Formula-Cookbook
 - https://docs.brew.sh/Bottles
