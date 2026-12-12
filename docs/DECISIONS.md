@@ -76,7 +76,8 @@ ordered label. Unknown means the product cannot establish complete semantics;
 it is not a promise that every harmful unknown command can be identified.
 
 Contract and guidance: [SPEC.md](SPEC.md) execution-review requirements and
-[SAFETY.md](SAFETY.md).
+[SAFETY.md](SAFETY.md). For console output after explicit CLI approval of an
+unknown operation, see [OQ-031](#oq-031-cli-output-after-explicit-unknown-operation-approval).
 
 ## OQ-005: Source Repository Release Artifacts
 
@@ -710,3 +711,26 @@ Current-source basis, checked 2026-08-07:
 Contract and guidance: [SPEC.md](SPEC.md) sections 1 and 2 define the current
 normative boundary; the role-specific documents named above own their
 procedures and controlled projections.
+
+## OQ-031: CLI Output After Explicit Unknown Operation Approval
+
+Status: accepted
+
+This decision supersedes OQ-004's console presentation for an unknown operation
+approved with `--yes --allow-unknown`. The operator has already authorized this
+invocation by supplying both flags. Printing the same review on every invocation
+offers no further choice before the command runs and makes the modem's response
+or a failure harder to find in a series of commands. The CLI therefore omits
+the whole review block, including its file source notice. Interactive users
+still see the review when deciding whether to proceed.
+
+The hardware utility `i2cget` uses a comparable convention for scripts.
+Its `-y` option skips the confirmation and its warning text, while the read
+value or a read error is still reported. [i2cget(8), options](https://manpages.debian.org/trixie/i2c-tools/i2cget.8.en.html#OPTIONS)
+and [i2cget implementation](https://kernel.googlesource.com/pub/scm/utils/i2c-tools/i2c-tools/+/refs/heads/master/tools/i2cget.c).
+
+Microsoft's Windows design guidance also recommends showing a warning when the
+user can take action and explains how repeated warnings reduce the visibility
+of significant problems. In atctl, an execution error still calls for attention
+after approval and keeps its normal diagnostic and exit status.
+[Microsoft, Warning Messages](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-warn#avoid-overwarning).

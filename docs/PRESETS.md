@@ -201,8 +201,8 @@ line so the displayed value can be passed unchanged to `show` or `run`. It
 groups file definitions by title and path on separate lines. `atctl preset show
 <NAME>` displays the complete AT command, definition, and review without USB
 access. Use `--json` with `list` or `show` for structured records. `atctl preset
-run` identifies an external source before USB access, including non-interactive
-authorized runs.
+run` identifies an external source before USB access except when
+`--yes --allow-unknown` approves the operation.
 
 Both explicit options are repeatable. Explicit files are loaded in command-line
 order. Explicit directories are loaded in command-line order, and `.toml` files
@@ -311,9 +311,8 @@ and uses that resolved review for confirmation, output, and logs. Values derived
 from modem responses remain
 explicitly unresolved until their normal Sequence step produces them and are
 checked again before their command is written.
-`atctl sequence run` prints the source label, file
-path, and review notice before USB access when a file Sequence is executed,
-including non-interactive `--yes` or `--yes --allow-unknown` runs.
+`atctl sequence run` prints a file Sequence's source label, path, and notice
+before USB access except when `--yes --allow-unknown` approves the operation.
 
 Preset and Sequence executions participate in the normal masked history and
 session-log lifecycle. See [Logging](SAFETY.md#logging) for protection guidance

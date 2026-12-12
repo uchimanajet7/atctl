@@ -273,7 +273,8 @@ When changing file preset loading, listing, execution, or review handling, verif
   ellipsis; groups each file source once on separate lines; and preserves
   complete source metadata in `list --json` and `preset show`.
 - CLI run output shows the external file preset notice before USB access,
-  including the `--yes` and `--yes --allow-unknown` paths.
+  including with `--yes` alone. With `--yes --allow-unknown`, check that the
+  review and source notice are absent and that results and errors are visible.
 - Duplicate names fail with an actionable error.
 - Example presets contain no operator-declared risk field; the product derives
   the review from the final command, and a removed `risk` field is rejected.

@@ -991,6 +991,47 @@ fn noninteractive_sequence_review_does_not_repeat_resolved_values() {
 }
 
 #[test]
+fn approved_unknown_file_sequence_skips_review_and_source_notice() {
+    let sequences = crate::sequences::loader::parse_sequences(
+        r#"
+        title = "Vendor queries"
+        [[sequences]]
+        name = "vendor-query"
+        summary = "Read vendor status"
+        [[sequences.steps]]
+        id = "query"
+        send = "AT+VENDOR?"
+        expect = "OK"
+        "#,
+    )
+    .unwrap();
+    let cli = Cli::try_parse_from([
+        "atctl",
+        "sequence",
+        "run",
+        "vendor-query",
+        "--yes",
+        "--allow-unknown",
+    ])
+    .unwrap();
+    let Command::Sequence(SequenceArgs {
+        command: SequenceCommand::Run(args),
+    }) = cli.command
+    else {
+        panic!("expected sequence run");
+    };
+    let sequence = find_sequence(&sequences, &args.name).unwrap();
+    let review = review_sequence_execution(sequence, &args.params).unwrap();
+    let mut prompt = TestConfirmationPrompt::default();
+
+    authorize_cli_sequence(sequence, &[], &review, &args, &mut prompt).unwrap();
+
+    assert_eq!(prompt.calls, 0);
+    assert_eq!(prompt.review_notices, 0);
+    assert_eq!(prompt.source_notices, 0);
+}
+
+#[test]
 fn sequence_text_export_includes_identity_and_selected_transcript() {
     let sequence = sequence_builtins()
         .into_iter()
@@ -1419,8 +1460,7 @@ fn preset_execution_uses_product_derived_review() {
     let transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());
     let mut prompt = TestConfirmationPrompt {
         allow: true,
-        calls: 0,
-        notices: 0,
+        ..Default::default()
     };
 
     let execution = execute_command_with_confirmation(
@@ -1437,7 +1477,7 @@ fn preset_execution_uses_product_derived_review() {
     assert_eq!(execution.review.assessment, Assessment::Known);
     assert!(execution.review.confirmation_required);
     assert_eq!(prompt.calls, 1);
-    assert_eq!(prompt.notices, 0);
+    assert_eq!(prompt.source_notices, 0);
 }
 
 #[test]
@@ -1452,11 +1492,7 @@ fn file_preset_yes_still_reports_external_notice_before_transport() {
     run_args.yes = true;
     let send_args = send_args_from_preset(&preset, &run_args);
     let transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());
-    let mut prompt = TestConfirmationPrompt {
-        allow: false,
-        calls: 0,
-        notices: 0,
-    };
+    let mut prompt = TestConfirmationPrompt::default();
 
     let execution = execute_command_with_confirmation(
         &send_args,
@@ -1471,42 +1507,43 @@ fn file_preset_yes_still_reports_external_notice_before_transport() {
 
     assert!(execution.review.confirmation_required);
     assert_eq!(prompt.calls, 0);
-    assert_eq!(prompt.notices, 1);
+    assert_eq!(prompt.source_notices, 1);
 }
 
 #[test]
-fn authorized_notice_helper_reports_only_for_noninteractive_approval() {
-    let source = Some(ExternalDefinitionSource {
-        label: "Custom commands",
-        path: "presets.toml",
-    });
-    let mut prompt = TestConfirmationPrompt {
-        allow: false,
-        calls: 0,
-        notices: 0,
-    };
-
-    let operation = OperationIdentity::command("AT+CMEE=2");
-    let review = review_direct_command("AT+CMEE=2");
-    notice_authorized_execution_without_interactive_confirmation(
-        &mut prompt,
-        ExecutionAuthorization::InteractiveRequired,
-        &operation,
-        &review,
-        source,
-    )
-    .unwrap();
-    assert_eq!(prompt.notices, 0);
-
-    notice_authorized_execution_without_interactive_confirmation(
-        &mut prompt,
-        ExecutionAuthorization::NonInteractiveApproved,
-        &operation,
-        &review,
-        source,
-    )
-    .unwrap();
-    assert_eq!(prompt.notices, 1);
+fn file_preset_notices_follow_the_operation_authorization() {
+    for (command, yes, allow_unknown, reviews, source_notices) in [
+        ("AT", false, false, 0, 1),
+        ("AT+CMEE=2", false, false, 0, 0),
+        ("AT+CMEE=2", true, false, 1, 1),
+        ("AT+VENDOR?", true, true, 0, 0),
+    ] {
+        let preset = Preset::new(
+            "file-command",
+            command,
+            Vec::new(),
+            PresetOrigin::file("Custom commands", "presets.toml", None),
+        );
+        let args = PresetRunArgs {
+            yes,
+            allow_unknown,
+            ..preset_run_args(&preset.name)
+        };
+        let mut prompt = TestConfirmationPrompt {
+            allow: true,
+            ..Default::default()
+        };
+        authorize_command_execution(
+            &send_args_from_preset(&preset, &args),
+            &mut prompt,
+            &preset.review,
+            &OperationIdentity::preset(&preset),
+            external_preset_source(&preset),
+        )
+        .unwrap();
+        assert_eq!(prompt.review_notices, reviews, "{command}");
+        assert_eq!(prompt.source_notices, source_notices, "{command}");
+    }
 }
 
 #[test]
@@ -1906,8 +1943,7 @@ fn known_material_command_runs_after_interactive_confirmation() {
     let transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());
     let mut prompt = TestConfirmationPrompt {
         allow: true,
-        calls: 0,
-        notices: 0,
+        ..Default::default()
     };
 
     let execution = execute_send_with_confirmation(&args, transport, &mut prompt).unwrap();
@@ -1922,11 +1958,7 @@ fn known_material_command_runs_after_interactive_confirmation() {
 fn known_material_command_stops_when_interactive_confirmation_is_rejected() {
     let args = send_args("ATE0");
     let transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());
-    let mut prompt = TestConfirmationPrompt {
-        allow: false,
-        calls: 0,
-        notices: 0,
-    };
+    let mut prompt = TestConfirmationPrompt::default();
 
     let error = execute_send_with_confirmation(&args, transport, &mut prompt).unwrap_err();
 
@@ -1939,11 +1971,7 @@ fn send_yes_bypasses_known_interactive_confirmation() {
     let mut args = send_args("AT+CFUN=0");
     args.yes = true;
     let transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());
-    let mut prompt = TestConfirmationPrompt {
-        allow: false,
-        calls: 0,
-        notices: 0,
-    };
+    let mut prompt = TestConfirmationPrompt::default();
 
     let execution = execute_send_with_confirmation(&args, transport, &mut prompt).unwrap();
 
@@ -1991,16 +2019,28 @@ fn unknown_noninteractive_send_requires_allow_unknown_before_raw_log_option() {
 }
 
 #[test]
-fn unknown_noninteractive_send_runs_with_yes_and_allow_unknown() {
+fn approved_unknown_send_skips_review_and_preserves_modem_results() {
     let mut args = send_args("AT+VENDOR=1");
     args.yes = true;
     args.allow_unknown = true;
-    let transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());
+    for (response, success) in [
+        ("\r\n+VENDOR: on\r\nOK\r\n", true),
+        ("\r\nERROR\r\n", false),
+    ] {
+        let transport = MockTransport::with_response(response.as_bytes().to_vec());
+        let mut prompt = TestConfirmationPrompt::default();
+        let execution = execute_send_with_confirmation(&args, transport, &mut prompt).unwrap();
 
-    let execution = execute_send_with_transport(&args, transport).unwrap();
-
-    assert_eq!(execution.review.assessment, Assessment::Unknown);
-    assert!(execution.review.confirmation_required);
+        assert_eq!(prompt.calls, 0);
+        assert_eq!(prompt.review_notices, 0);
+        assert_eq!(format_send_output(&execution, false).unwrap(), response);
+        assert_eq!(send_status_result(&execution, false).is_ok(), success);
+        let json: serde_json::Value =
+            serde_json::from_str(&format_send_output(&execution, true).unwrap()).unwrap();
+        assert_eq!(json["response"], response);
+        assert_eq!(json["execution_review"]["assessment"], "unknown");
+        assert_eq!(json["execution_review"]["confirmation_required"], true);
+    }
 }
 
 #[test]
@@ -2014,18 +2054,33 @@ fn send_rejects_zero_timeout_before_transport_access() {
     assert!(error.to_string().contains("--timeout"));
 }
 
+#[derive(Default)]
 struct TestConfirmationPrompt {
     allow: bool,
     calls: usize,
-    notices: usize,
+    source_notices: usize,
+    review_notices: usize,
 }
 
 impl ConfirmationPrompt for TestConfirmationPrompt {
+    fn notice_authorized_execution(
+        &mut self,
+        _operation: &OperationIdentity,
+        _review: &ExecutionReview,
+        source: Option<ExternalDefinitionSource<'_>>,
+    ) -> Result<()> {
+        self.review_notices += 1;
+        if let Some(source) = source {
+            self.notice_external_definition(source)?;
+        }
+        Ok(())
+    }
+
     fn notice_external_definition(
         &mut self,
         _external_source: ExternalDefinitionSource<'_>,
     ) -> Result<()> {
-        self.notices += 1;
+        self.source_notices += 1;
         Ok(())
     }
 

@@ -36,6 +36,32 @@ name = "network-scan-mode-quectel"
 command = "AT+QCFG=\"nwscanmode\""
 categories = ["network", "diagnostics"]
 
+# Record the RAT and all three band masks before changing scancontrol.
+[[presets]]
+name = "band-scan-config-quectel"
+command = 'AT+QOPSCFG="scancontrol"'
+categories = ["network", "diagnostics"]
+
+[[presets]]
+name = "band-scan-lte-quectel"
+command = 'AT+QOPSCFG="scancontrol",2'
+categories = ["network", "modem"]
+
+# Mode 3 selects all 2G/3G/4G bands. To restore a custom configuration, use
+# AT+QOPSCFG="scancontrol",<RAT>,<GW_band>,<LTE_band>,<TDS_band> with the
+# write masks for the original bands, then compare the readback (Quectel §6.13).
+[[presets]]
+name = "band-scan-all-quectel"
+command = 'AT+QOPSCFG="scancontrol",3'
+categories = ["network", "modem"]
+
+# QOPS requires automatic network selection (nwscanmode 0) and an idle modem.
+[[presets]]
+name = "band-scan-quectel"
+command = "AT+QOPS"
+categories = ["network", "signal", "diagnostics"]
+timeout_secs = 600
+
 [[presets]]
 name = "network-scan-auto-quectel"
 command = "AT+QCFG=\"nwscanmode\",0,1"

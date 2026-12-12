@@ -43,10 +43,10 @@ consequences before the operator chooses whether to proceed.
   the complete review without contacting the modem.
 - Known observations without a material effect may execute directly. Sensitive
   output and normal logs remain masked by default.
-- Known material operations require `run` confirmation before USB access.
-- Unknown operations require `unknown` confirmation, begin with
-  `Effects are not fully known.`, and separate known information, possible
-  consequences, and what is not established.
+- In an interactive confirmation, type `run` for a known material operation or
+  `unknown` for an unknown operation. The unknown review begins with
+  `Effects are not fully known.` and identifies possible consequences and what
+  is still unknown. For non-interactive CLI approval, see [Direct Send Policy](#direct-send-policy).
 - Direct `atctl send`, presets, and Sequences use the same product-derived
   execution review. Preset and Sequence files do not declare or override it.
 - `atctl preset show <NAME>` and `atctl sequence show <SEQUENCE>` expose the
@@ -384,6 +384,12 @@ For an unknown operation, both flags are required:
 ```sh
 atctl send 'AT+VENDOR=1' --yes --allow-unknown
 ```
+
+With both flags, `send`, `preset run`, and `sequence run` skip the
+`Authorized operation review` on stderr, including any file source notice.
+Each invocation still prints its result or reports its error. With `--json`,
+the result includes the structured `execution_review`. See the
+[decision and sources](DECISIONS.md#oq-031-cli-output-after-explicit-unknown-operation-approval).
 
 `--allow-unknown` without `--yes` fails, and `--allow-unknown` is rejected for a
 known operation. This makes unknown authorization explicit without claiming a

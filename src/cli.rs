@@ -213,7 +213,7 @@ pub struct SendArgs {
 
     #[arg(
         long = "allow-unknown",
-        help = "Additionally authorize an unknown operation; requires --yes"
+        help = "Approve an unknown operation without printing the pre-execution review (requires --yes)"
     )]
     pub allow_unknown: bool,
 }
@@ -310,7 +310,7 @@ pub struct PresetRunArgs {
 
     #[arg(
         long = "allow-unknown",
-        help = "Additionally authorize an unknown operation; requires --yes"
+        help = "Approve an unknown operation without printing the pre-execution review (requires --yes)"
     )]
     pub allow_unknown: bool,
 
@@ -417,7 +417,7 @@ pub struct SequenceRunArgs {
 
     #[arg(
         long = "allow-unknown",
-        help = "Additionally authorize an unknown operation; requires --yes"
+        help = "Approve an unknown operation without printing the pre-execution review (requires --yes)"
     )]
     pub allow_unknown: bool,
 
@@ -1807,15 +1807,14 @@ fn notice_authorized_execution_without_interactive_confirmation<P>(
 where
     P: ConfirmationPrompt,
 {
-    if confirmation == ExecutionAuthorization::InteractiveRequired {
-        return Ok(());
-    }
-    if confirmation == ExecutionAuthorization::NonInteractiveApproved {
-        prompt.notice_authorized_execution(operation, review, external_source)
-    } else if let Some(source) = external_source {
-        prompt.notice_external_definition(source)
-    } else {
-        Ok(())
+    match (confirmation, review.assessment, external_source) {
+        (ExecutionAuthorization::NonInteractiveApproved, Assessment::Known, source) => {
+            prompt.notice_authorized_execution(operation, review, source)
+        }
+        (ExecutionAuthorization::NotRequired, _, Some(source)) => {
+            prompt.notice_external_definition(source)
+        }
+        _ => Ok(()),
     }
 }
 

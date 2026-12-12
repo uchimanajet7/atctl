@@ -935,7 +935,8 @@ REQ-CLI-SEND-012: For direct `send`, `--yes` MUST authorize a known
 confirmation-required operation non-interactively.
 
 REQ-CLI-SEND-013: For an unknown direct operation, non-interactive authorization
-MUST require both `--yes` and `--allow-unknown`.
+MUST require both `--yes` and `--allow-unknown`. Console output after that
+approval is specified in REQ-REVIEW-007A.
 
 REQ-CLI-SEND-014: `--allow-unknown` without `--yes` MUST fail before USB access.
 It MUST also fail when the operation assessment is known.
@@ -1089,12 +1090,11 @@ Response export contract in REQ-CLI-RESPONSE-EXPORT-001 through 006.
 REQ-CLI-PRESET-RUN-007: When a file preset is executed, CLI and TUI execution
 surfaces MUST show the file preset source label, file path, and a concise
 notice that `atctl` validates file format, duplicate names, masking, and
-the product-derived execution review but does not certify the loaded definition for the current
-device, SIM, network, or endpoint. CLI `preset run` MUST show this notice
-before USB access even when `--yes` or `--yes --allow-unknown` satisfies
-authorization non-interactively. When an interactive execution confirmation is shown,
-the notice MUST be integrated into that existing confirmation rather than
-creating an additional per-command confirmation prompt.
+the product-derived execution review but does not certify the loaded definition
+for the current device, SIM, network, or endpoint. CLI `preset run` MUST show
+this notice before USB access, including with `--yes` alone, except when
+`--yes --allow-unknown` authorizes the operation under REQ-REVIEW-007A. An
+interactive confirmation MUST include the notice in the same prompt.
 
 ### 15.7 `atctl sequence list`, `show`, and `run`
 
@@ -1206,18 +1206,17 @@ candidate-backed parameters in both human-readable and JSON output.
 REQ-CLI-SEQ-008C: When a file Sequence is executed, CLI and TUI execution
 surfaces MUST show the Sequence source label, file path, and a concise notice
 that `atctl` validates file format, duplicate names, masking, and the
-product-derived execution review but does not certify the loaded definition for the current device, SIM,
-network, or endpoint. CLI `sequence run` MUST show this notice before USB
-access even when `--yes` or `--yes --allow-unknown` satisfies authorization
-non-interactively. When an interactive execution confirmation is shown, the notice
-MUST be integrated into that existing confirmation rather than creating an
-additional per-command confirmation prompt.
+product-derived execution review but does not certify the loaded definition
+for the current device, SIM, network, or endpoint. CLI `sequence run` MUST show
+this notice before USB access, including with `--yes` alone, except when
+`--yes --allow-unknown` authorizes the operation under REQ-REVIEW-007A. An
+interactive confirmation MUST include the notice in the same prompt.
 
-REQ-CLI-SEQ-008C1: Before any CLI USB access, the confirmation or authorized
-non-interactive notice MUST identify the selected operation and show its masked
-execution-review summary. Interactive confirmation MAY show resolved values for
-operator review. A `--yes` or `--yes --allow-unknown` notice MUST NOT repeat
-resolved Sequence inputs or payload values on stderr.
+REQ-CLI-SEQ-008C1: Before USB access, interactive confirmation and the notice
+for a known material operation approved with `--yes` MUST identify the selected
+operation and show its masked execution-review summary. Interactive confirmation
+MAY show resolved values for operator review. The non-interactive notice MUST
+omit resolved Sequence inputs and payload values.
 
 REQ-CLI-SEQ-008D: `atctl sequence run <SEQUENCE> --no-log` MUST prevent
 creation of new masked command history and session logs for that invocation.
@@ -3168,11 +3167,19 @@ confirmation. Interactive surfaces MUST require the exact `run`
 acknowledgement. Non-interactive CLI execution MUST require `--yes`.
 
 REQ-REVIEW-007: An operation whose complete semantics cannot be established
-MUST use `Assessment: unknown`, list the aspects that are not established, show
-the possible consequence boundary, and require explicit authorization for that
-execution. Interactive surfaces MUST require the exact `unknown`
-acknowledgement. Non-interactive CLI execution MUST require both `--yes` and
-`--allow-unknown`.
+MUST use `Assessment: unknown` and require explicit authorization for that
+execution. Its review MUST list the unestablished aspects and possible
+consequences. Interactive confirmation MUST display that review and require the
+exact `unknown` acknowledgement. Non-interactive CLI execution MUST require both
+`--yes` and `--allow-unknown`.
+
+REQ-REVIEW-007A: When `--yes --allow-unknown` authorizes an unknown operation,
+CLI `send`, `preset run`, and `sequence run` MUST omit the entire pre-execution
+`Authorized operation review` from the console, including any file definition's
+source notice. Execution results, error messages, exit status, and independent
+warnings such as the raw diagnostic export warning MUST follow their normal
+output contracts. Structured review output follows REQ-REVIEW-012. See the
+[decision and sources](DECISIONS.md#oq-031-cli-output-after-explicit-unknown-operation-approval).
 
 REQ-REVIEW-008: Syntactic query or test forms not covered by maintained command
 knowledge MUST remain unknown. Query syntax alone MUST NOT be used to infer
@@ -3571,10 +3578,8 @@ MUST NOT override or downgrade that review.
 
 REQ-PRESET-FILE-011: User-defined vendor commands MUST remain loadable when the
 command family is unknown. Loading does not establish the operation semantics.
-Execution MUST show `Assessment: unknown`, the not-established aspects and
-possible consequence boundary, require `unknown` authorization, and preserve
-masking and explicit preset set identity rather than rejecting ordinary AT
-command syntax.
+Execution MUST use the unknown review and authorization rules in REQ-REVIEW-007
+and REQ-REVIEW-007A and preserve masking and explicit preset set identity.
 
 Explicit file preset location overrides:
 

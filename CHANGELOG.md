@@ -4,6 +4,13 @@ Notable changes to `atctl` are documented here for users and source builders.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 
+## Unreleased
+
+### Changed
+
+- `send`, `preset run`, and `sequence run` now skip the console review when
+  `--yes --allow-unknown` approves an operation. Results and errors still appear.
+
 ## 0.2.1 - 2026-08-23
 
 ### Changed
