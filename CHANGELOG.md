@@ -4,6 +4,20 @@ Notable changes to `atctl` are documented here for users and source builders.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 
+## 0.3.1 - 2026-12-13
+
+### Changed
+
+- `send`, `preset run`, and `sequence run` now show the execution review and
+  any file source notice only at an interactive confirmation prompt. Runs
+  approved with `--yes` and those that need no confirmation still report
+  results and errors. `--json` retains `execution_review`.
+
+### Fixed
+
+- For Sequences loaded from files, the TUI now shows the source, file path,
+  and a reminder to review the definition before you type `run` or `unknown`.
+
 ## 0.3.0 - 2026-12-12
 
 ### Added
