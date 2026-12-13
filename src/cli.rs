@@ -56,6 +56,11 @@ use crate::{AtctlError, Result};
 pub(crate) const DEFAULT_COMMAND_TIMEOUT_SECS: u64 = 30;
 pub(crate) const USB_WRITE_TIMEOUT_SECS: u64 = 3;
 pub(crate) const ENDPOINT_PROBE_TIMEOUT_SECS: u64 = 3;
+pub(crate) const EXTERNAL_DEFINITION_REVIEW_NOTICE: &str = "Review this external definition before running it; atctl validates format, duplicate names, masking, and the execution review, but does not certify that it is appropriate for your device, SIM, network, or endpoint.";
+
+const YES_HELP: &str =
+    "Approve a known operation without showing the confirmation prompt or review";
+const ALLOW_UNKNOWN_HELP: &str = "Use with --yes to approve an unknown operation without showing the confirmation prompt or review";
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) struct TuiDeviceSelection {
@@ -205,16 +210,10 @@ pub struct SendArgs {
     #[arg(long, help = "Exit successfully even when the modem returns AT ERROR")]
     pub ignore_at_error: bool,
 
-    #[arg(
-        long,
-        help = "Approve a known confirmation-required operation without an interactive prompt"
-    )]
+    #[arg(long, help = YES_HELP)]
     pub yes: bool,
 
-    #[arg(
-        long = "allow-unknown",
-        help = "Approve an unknown operation without printing the pre-execution review (requires --yes)"
-    )]
+    #[arg(long = "allow-unknown", help = ALLOW_UNKNOWN_HELP)]
     pub allow_unknown: bool,
 }
 
@@ -302,16 +301,10 @@ pub struct PresetRunArgs {
     #[arg(long, help = "Exit successfully even when the modem returns AT ERROR")]
     pub ignore_at_error: bool,
 
-    #[arg(
-        long,
-        help = "Approve a known confirmation-required operation without an interactive prompt"
-    )]
+    #[arg(long, help = YES_HELP)]
     pub yes: bool,
 
-    #[arg(
-        long = "allow-unknown",
-        help = "Approve an unknown operation without printing the pre-execution review (requires --yes)"
-    )]
+    #[arg(long = "allow-unknown", help = ALLOW_UNKNOWN_HELP)]
     pub allow_unknown: bool,
 
     #[command(flatten)]
@@ -409,16 +402,10 @@ pub struct SequenceRunArgs {
     #[arg(long, help = "Exit successfully even when the modem returns AT ERROR")]
     pub ignore_at_error: bool,
 
-    #[arg(
-        long,
-        help = "Approve a known confirmation-required operation without an interactive prompt"
-    )]
+    #[arg(long, help = YES_HELP)]
     pub yes: bool,
 
-    #[arg(
-        long = "allow-unknown",
-        help = "Approve an unknown operation without printing the pre-execution review (requires --yes)"
-    )]
+    #[arg(long = "allow-unknown", help = ALLOW_UNKNOWN_HELP)]
     pub allow_unknown: bool,
 
     #[arg(long = "param", value_parser = parse_sequence_param_value, help = "Set one Sequence parameter as NAME=VALUE; repeat for multiple parameters")]
@@ -677,7 +664,6 @@ fn run_preset(args: PresetArgs) -> Result<()> {
                 preset.review.clone(),
                 ExecutionSurface::Cli,
                 OperationIdentity::preset(preset),
-                external_preset_source(preset),
             )?;
             record_command_logs(&send_args, &execution)?;
             let output = format_send_output(&execution, send_args.json)?;
@@ -765,25 +751,14 @@ where
 {
     let confirmation =
         validate_sequence_confirmation(execution_review, args.yes, args.allow_unknown)?;
-    let operation = OperationIdentity::sequence(sequence);
-    let external_source = external_sequence_source(sequence);
-    if confirmation == ExecutionAuthorization::InteractiveRequired {
-        prompt.confirm_sequence(
-            execution_review,
-            &operation,
-            &sequence.before_running,
-            review,
-            external_source,
-        )
-    } else {
-        notice_authorized_execution_without_interactive_confirmation(
-            prompt,
-            confirmation,
-            &operation,
-            execution_review,
-            external_source,
-        )
-    }
+    confirm_if_required(
+        prompt,
+        confirmation,
+        &OperationIdentity::sequence(sequence),
+        execution_review,
+        &sequence.before_running,
+        review,
+    )
 }
 
 fn execute_cli_sequence(
@@ -1094,13 +1069,8 @@ fn execute_cli_candidate_provider(
             let send_args = send_args_from_sequence_candidate_preset(preset, args);
             let operation = OperationIdentity::preset(preset);
             let mut prompt = StdioConfirmationPrompt;
-            let timeout_secs = authorize_command_execution(
-                &send_args,
-                &mut prompt,
-                &preset.review,
-                &operation,
-                external_preset_source(preset),
-            )?;
+            let timeout_secs =
+                authorize_command_execution(&send_args, &mut prompt, &preset.review, &operation)?;
             let manual_pair = send_args.usb.manual_endpoint_pair()?;
             let transport = UsbAtTransport::new(UsbAtTransportConfig {
                 filter: send_args.usb.to_usb_filter(),
@@ -1217,7 +1187,6 @@ fn execute_tui_preset_with_usb(
         preset.review.clone(),
         ExecutionSurface::Tui,
         OperationIdentity::preset(preset),
-        None,
     )?;
     record_command_logs(&send_args, &execution)?;
     Ok(execution)
@@ -1318,7 +1287,7 @@ fn execute_send_with_transport<T>(args: &SendArgs, transport: T) -> Result<SendE
 where
     T: AtTransport,
 {
-    let mut prompt = NonInteractiveConfirmationPrompt;
+    let mut prompt = RejectingConfirmationPrompt;
     execute_send_with_confirmation(args, transport, &mut prompt)
 }
 
@@ -1339,7 +1308,6 @@ where
         review,
         ExecutionSurface::Cli,
         OperationIdentity::command(&args.command),
-        None,
     )
 }
 
@@ -1350,14 +1318,12 @@ fn execute_command_with_confirmation<T, P>(
     review: ExecutionReview,
     surface: ExecutionSurface,
     operation: OperationIdentity,
-    external_source: Option<ExternalDefinitionSource<'_>>,
 ) -> Result<SendExecution>
 where
     T: AtTransport,
     P: ConfirmationPrompt,
 {
-    let timeout_secs =
-        authorize_command_execution(args, prompt, &review, &operation, external_source)?;
+    let timeout_secs = authorize_command_execution(args, prompt, &review, &operation)?;
     let raw_log_config = prepare_raw_log_config(args, prompt, surface)?;
     let mut raw_log = None;
     execute_reviewed_command(
@@ -1379,7 +1345,6 @@ fn authorize_command_execution<P>(
     prompt: &mut P,
     review: &ExecutionReview,
     operation: &OperationIdentity,
-    external_source: Option<ExternalDefinitionSource<'_>>,
 ) -> Result<u64>
 where
     P: ConfirmationPrompt,
@@ -1397,17 +1362,7 @@ where
     let timeout_secs = args.usb.resolved_timeout_secs(None);
     validate_timeout_secs(timeout_secs)?;
 
-    if confirmation == ExecutionAuthorization::InteractiveRequired {
-        prompt.confirm(operation, review, external_source)?;
-    } else {
-        notice_authorized_execution_without_interactive_confirmation(
-            prompt,
-            confirmation,
-            operation,
-            review,
-            external_source,
-        )?;
-    }
+    confirm_if_required(prompt, confirmation, operation, review, &[], &[])?;
     Ok(timeout_secs)
 }
 
@@ -1537,43 +1492,14 @@ where
     Ok(execution)
 }
 
-#[derive(Debug, Copy, Clone)]
-struct ExternalDefinitionSource<'a> {
-    label: &'a str,
-    path: &'a str,
-}
-
-fn external_preset_source(preset: &Preset) -> Option<ExternalDefinitionSource<'_>> {
-    preset
-        .origin
-        .file_path()
-        .map(|path| ExternalDefinitionSource {
-            label: preset.origin.label(),
-            path,
-        })
-}
-
-fn external_sequence_source(sequence: &Sequence) -> Option<ExternalDefinitionSource<'_>> {
-    sequence
-        .origin
-        .file_path()
-        .map(|path| ExternalDefinitionSource {
-            label: sequence.origin.label(),
-            path,
-        })
-}
-
-fn print_external_definition_notice(source: ExternalDefinitionSource<'_>) {
-    eprintln!("Source: {}", source.label);
-    eprintln!("File: {}", source.path);
-    eprintln!(
-        "Review this external definition before running it; atctl validates format and duplicate names and derives the execution review from the final operation, but cannot establish device-, SIM-, network-, or endpoint-specific behavior that is not covered by a product rule."
-    );
-}
-
-fn print_operation_identity(operation: &OperationIdentity) {
-    for line in operation_identity_output_lines(operation) {
-        eprintln!("{line}");
+fn append_external_definition_notice(lines: &mut Vec<String>, operation: &OperationIdentity) {
+    if let Some(definition) = &operation.definition
+        && definition.origin == DefinitionOrigin::File
+        && let (Some(title), Some(path)) = (&definition.title, &definition.path)
+    {
+        lines.push(format!("Source: {title}"));
+        lines.push(format!("File: {path}"));
+        lines.push(EXTERNAL_DEFINITION_REVIEW_NOTICE.to_owned());
     }
 }
 
@@ -1598,12 +1524,6 @@ fn operation_identity_output_lines(operation: &OperationIdentity) -> Vec<String>
     lines
 }
 
-fn print_execution_review_sections(review: &ExecutionReview) {
-    for line in execution_review_output_lines(review) {
-        eprintln!("{line}");
-    }
-}
-
 fn execution_review_output_lines(review: &ExecutionReview) -> Vec<String> {
     let mut lines = Vec::new();
     if review.assessment == Assessment::Unknown {
@@ -1618,45 +1538,47 @@ fn execution_review_output_lines(review: &ExecutionReview) -> Vec<String> {
     lines
 }
 
-trait ConfirmationPrompt {
-    fn notice_external_definition(
-        &mut self,
-        external_source: ExternalDefinitionSource<'_>,
-    ) -> Result<()> {
-        let _ = external_source;
-        Ok(())
+fn confirm_if_required(
+    prompt: &mut impl ConfirmationPrompt,
+    authorization: ExecutionAuthorization,
+    operation: &OperationIdentity,
+    review: &ExecutionReview,
+    before_running: &[String],
+    values: &[SequenceReviewValue],
+) -> Result<()> {
+    if authorization != ExecutionAuthorization::InteractiveRequired {
+        return Ok(());
     }
 
-    fn confirm(
-        &mut self,
-        operation: &OperationIdentity,
-        review: &ExecutionReview,
-        external_source: Option<ExternalDefinitionSource<'_>>,
-    ) -> Result<()>;
-
-    fn notice_authorized_execution(
-        &mut self,
-        operation: &OperationIdentity,
-        review: &ExecutionReview,
-        external_source: Option<ExternalDefinitionSource<'_>>,
-    ) -> Result<()> {
-        let _ = (operation, review);
-        if let Some(source) = external_source {
-            self.notice_external_definition(source)?;
+    let sequence = operation.kind == OperationKind::Sequence;
+    let kind = if sequence { "Sequence" } else { "Command" };
+    let mut lines = vec![format!("{kind} requires confirmation before sending.")];
+    lines.extend(operation_identity_output_lines(operation));
+    if sequence {
+        append_external_definition_notice(&mut lines, operation);
+        if !before_running.is_empty() {
+            lines.push("Before running:".to_owned());
+            lines.extend(before_running.iter().map(|item| format!("  {item}")));
         }
-        Ok(())
+        if !values.is_empty() {
+            lines.push("Review:".to_owned());
+            for item in values {
+                let sensitive = if item.sensitive { " (sensitive)" } else { "" };
+                lines.push(format!("  {}{}: {}", item.label, sensitive, item.value));
+            }
+        }
     }
+    lines.extend(execution_review_output_lines(review));
+    if !sequence {
+        append_external_definition_notice(&mut lines, operation);
+    }
+    let token = review.confirmation_token();
+    lines.push(format!("Type `{token}` to continue: "));
+    prompt.confirm(&lines.join("\n"), token)
+}
 
-    fn confirm_sequence(
-        &mut self,
-        review: &ExecutionReview,
-        operation: &OperationIdentity,
-        _before_running: &[String],
-        _review_values: &[SequenceReviewValue],
-        external_source: Option<ExternalDefinitionSource<'_>>,
-    ) -> Result<()> {
-        self.confirm(operation, review, external_source)
-    }
+trait ConfirmationPrompt {
+    fn confirm(&mut self, message: &str, token: &str) -> Result<()>;
 
     fn confirm_raw_log(&mut self, _path: &std::path::Path) -> Result<()> {
         Err(AtctlError::RawLogAckRequired)
@@ -1666,32 +1588,12 @@ trait ConfirmationPrompt {
 struct StdioConfirmationPrompt;
 
 impl ConfirmationPrompt for StdioConfirmationPrompt {
-    fn notice_external_definition(
-        &mut self,
-        external_source: ExternalDefinitionSource<'_>,
-    ) -> Result<()> {
-        print_external_definition_notice(external_source);
-        Ok(())
-    }
-
-    fn confirm(
-        &mut self,
-        operation: &OperationIdentity,
-        review: &ExecutionReview,
-        external_source: Option<ExternalDefinitionSource<'_>>,
-    ) -> Result<()> {
+    fn confirm(&mut self, message: &str, token: &str) -> Result<()> {
         if !io::stdin().is_terminal() {
             return Err(AtctlError::ConfirmationRequired);
         }
 
-        eprintln!("Command requires confirmation before sending.");
-        print_operation_identity(operation);
-        print_execution_review_sections(review);
-        if let Some(source) = external_source {
-            print_external_definition_notice(source);
-        }
-        let token = review.confirmation_token();
-        eprint!("Type `{token}` to continue: ");
+        eprint!("{message}");
         io::stderr()
             .flush()
             .map_err(|error| AtctlError::Transport(format!("failed to flush prompt: {error}")))?;
@@ -1706,70 +1608,6 @@ impl ConfirmationPrompt for StdioConfirmationPrompt {
         } else {
             Err(AtctlError::ConfirmationRequired)
         }
-    }
-
-    fn confirm_sequence(
-        &mut self,
-        execution_review: &ExecutionReview,
-        operation: &OperationIdentity,
-        before_running: &[String],
-        review: &[SequenceReviewValue],
-        external_source: Option<ExternalDefinitionSource<'_>>,
-    ) -> Result<()> {
-        if !io::stdin().is_terminal() {
-            return Err(AtctlError::ConfirmationRequired);
-        }
-
-        eprintln!("Sequence requires confirmation before sending.");
-        print_operation_identity(operation);
-        if let Some(source) = external_source {
-            print_external_definition_notice(source);
-        }
-        if !before_running.is_empty() {
-            eprintln!("Before running:");
-            for item in before_running {
-                eprintln!("  {item}");
-            }
-        }
-        if !review.is_empty() {
-            eprintln!("Review:");
-            for item in review {
-                let sensitive = if item.sensitive { " (sensitive)" } else { "" };
-                eprintln!("  {}{}: {}", item.label, sensitive, item.value);
-            }
-        }
-        print_execution_review_sections(execution_review);
-        let token = execution_review.confirmation_token();
-        eprint!("Type `{token}` to continue: ");
-        io::stderr()
-            .flush()
-            .map_err(|error| AtctlError::Transport(format!("failed to flush prompt: {error}")))?;
-
-        let mut input = String::new();
-        io::stdin().read_line(&mut input).map_err(|error| {
-            AtctlError::Transport(format!("failed to read confirmation: {error}"))
-        })?;
-
-        if input.trim() == token {
-            Ok(())
-        } else {
-            Err(AtctlError::ConfirmationRequired)
-        }
-    }
-
-    fn notice_authorized_execution(
-        &mut self,
-        operation: &OperationIdentity,
-        review: &ExecutionReview,
-        external_source: Option<ExternalDefinitionSource<'_>>,
-    ) -> Result<()> {
-        eprintln!("Authorized operation review:");
-        print_operation_identity(operation);
-        print_execution_review_sections(review);
-        if let Some(source) = external_source {
-            print_external_definition_notice(source);
-        }
-        Ok(())
     }
 
     fn confirm_raw_log(&mut self, path: &std::path::Path) -> Result<()> {
@@ -1797,51 +1635,10 @@ impl ConfirmationPrompt for StdioConfirmationPrompt {
     }
 }
 
-fn notice_authorized_execution_without_interactive_confirmation<P>(
-    prompt: &mut P,
-    confirmation: ExecutionAuthorization,
-    operation: &OperationIdentity,
-    review: &ExecutionReview,
-    external_source: Option<ExternalDefinitionSource<'_>>,
-) -> Result<()>
-where
-    P: ConfirmationPrompt,
-{
-    match (confirmation, review.assessment, external_source) {
-        (ExecutionAuthorization::NonInteractiveApproved, Assessment::Known, source) => {
-            prompt.notice_authorized_execution(operation, review, source)
-        }
-        (ExecutionAuthorization::NotRequired, _, Some(source)) => {
-            prompt.notice_external_definition(source)
-        }
-        _ => Ok(()),
-    }
-}
-
 struct RejectingConfirmationPrompt;
 
 impl ConfirmationPrompt for RejectingConfirmationPrompt {
-    fn confirm(
-        &mut self,
-        _operation: &OperationIdentity,
-        _review: &ExecutionReview,
-        _external_source: Option<ExternalDefinitionSource<'_>>,
-    ) -> Result<()> {
-        Err(AtctlError::ConfirmationRequired)
-    }
-}
-
-#[cfg(test)]
-struct NonInteractiveConfirmationPrompt;
-
-#[cfg(test)]
-impl ConfirmationPrompt for NonInteractiveConfirmationPrompt {
-    fn confirm(
-        &mut self,
-        _operation: &OperationIdentity,
-        _review: &ExecutionReview,
-        _external_source: Option<ExternalDefinitionSource<'_>>,
-    ) -> Result<()> {
+    fn confirm(&mut self, _message: &str, _token: &str) -> Result<()> {
         Err(AtctlError::ConfirmationRequired)
     }
 }

@@ -115,8 +115,9 @@ Tests should cover at least:
 - CLI parsing
 - Mock transport behavior
 
-The normative test requirements are `REQ-TEST-001` through `REQ-TEST-009` in
-[`SPEC.md`](SPEC.md). Run the change-specific checks described below in addition
+The normative test requirements are in
+[SPEC.md, Verification Strategy](SPEC.md#23-verification-strategy).
+Run the change-specific checks described below in addition
 to the normal Rust verification gate when the affected area requires them.
 
 ## Before Product-Facing Changes
@@ -142,6 +143,10 @@ scope:
 
 - Shared execution and loaded-definition behavior: `REQ-ARCH-003` and
   `REQ-ARCH-006` through `REQ-ARCH-008`.
+- [Execution review and confirmation output](#execution-review-and-confirmation-output):
+  `REQ-REVIEW-005` through `REQ-REVIEW-007A`, `REQ-REVIEW-012` through
+  `REQ-REVIEW-016`, `REQ-CLI-PRESET-RUN-007`, `REQ-CLI-SEQ-008B` through
+  `REQ-CLI-SEQ-008C1`, and `REQ-TEST-001A`.
 - File preset loading, source display, execution review, and examples:
   `REQ-CLI-PRESET-001` through `REQ-CLI-PRESET-011`,
   `REQ-CLI-PRESET-RUN-001` through `REQ-CLI-PRESET-RUN-007`, and
@@ -254,6 +259,23 @@ the matching version, date shape, and non-empty content. Relevance, grouping,
 wording, and completeness require this maintainer review and are not delegated
 to an automated commit or pull-request summary.
 
+## Execution Review and Confirmation Output
+
+Use the [Rust verification gate](#format-and-lint) with mock transports and
+render buffers. Check the decision and its outcome together for `send`,
+`preset run`, `sequence run`, and explicitly selected candidate providers.
+Include built-in and file definitions, text and JSON, and the equivalent
+interactive paths in TUI and PTY. See [OQ-032](DECISIONS.md#oq-032-when-to-display-an-execution-review)
+for the rationale.
+
+| Case | What to check |
+|---|---|
+| Interactive confirmation | The review, applicable source and file notice, and required token precede the decision. Cancellation sends nothing. Approval does not repeat the review. |
+| Known operation with `--yes` or unknown operation with both flags | Check for absence of the entire automatic review and file notice, including stderr. Include `restart-modem` with a mock transport. |
+| Observation requiring no confirmation | Check for absence of a standalone file notice with and without `--yes`. |
+| Missing or invalid approval | Verify rejection before transport access. |
+| Success and failure | Check modem output, errors, exit behavior, independent warnings, and masked structured review and origin data. |
+
 ## File Preset Development
 
 Repository-managed file preset examples are part of the maintained
@@ -272,9 +294,8 @@ When changing file preset loading, listing, execution, or review handling, verif
   an AT command preview, confirmation tag, padding, or application-generated
   ellipsis; groups each file source once on separate lines; and preserves
   complete source metadata in `list --json` and `preset show`.
-- CLI run output shows the external file preset notice before USB access,
-  including with `--yes` alone. With `--yes --allow-unknown`, check that the
-  review and source notice are absent and that results and errors are visible.
+- Exercise the [confirmation output cases](#execution-review-and-confirmation-output)
+  with file presets.
 - Duplicate names fail with an actionable error.
 - Example presets contain no operator-declared risk field; the product derives
   the review from the final command, and a removed `risk` field is rejected.

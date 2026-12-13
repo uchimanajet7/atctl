@@ -684,6 +684,19 @@ fn external_preset_confirmation_shows_source_file_and_review_notice() {
     assert!(buffer.contains("Source: External commands"));
     assert!(buffer.contains("File: external.toml"));
     assert!(buffer.contains("Review external definition before running."));
+    assert!(buffer.contains("Type `run` to send."));
+
+    for value in "run".chars() {
+        handle_key_code(&mut state, KeyCode::Char(value));
+    }
+    handle_key_code(&mut state, KeyCode::Enter);
+    let mut executor = TestExecutor::default();
+    execute_pending_command(&mut state, &mut executor);
+    assert_eq!(executor.calls, vec![("external-write".to_owned(), true)]);
+    let completed = rendered_buffer(&mut state, 120, 32);
+    assert!(!completed.contains("Review external definition before running."));
+    assert!(!completed.contains("What will happen:"));
+    assert!(!completed.contains("Type `run` to send."));
 }
 
 #[test]
@@ -1551,6 +1564,62 @@ fn repository_managed_sequence_source_is_searchable_and_disclosed() {
 }
 
 #[test]
+fn file_sequence_confirmation_keeps_source_and_decision_together_until_approval() {
+    for (command, token) in [("AT+CFUN=1,1", "run"), ("AT+VENDOR=1", "unknown")] {
+        let sequences = crate::sequences::loader::parse_sequences_with_source(
+            &format!(
+                r#"
+                title = "External checks"
+                [[sequences]]
+                name = "external-check"
+                summary = "Check a modem operation"
+                [[sequences.steps]]
+                id = "send"
+                send = "{command}"
+                expect = "OK"
+                "#
+            ),
+            "checks.toml",
+        )
+        .unwrap();
+        let mut state = TuiState::new_with_all_usb(
+            executable_items(Vec::new(), sequences),
+            vec![test_usb_device(1, 3, "Onyx A")],
+            vec![test_usb_device(1, 3, "Onyx A")],
+            Vec::new(),
+            TuiTheme::dark(),
+        );
+        handle_key_code(&mut state, KeyCode::Enter);
+        assert!(state.pending_execution.is_none());
+        let review = rendered_buffer(&mut state, 140, 44);
+        assert_contains_in_order(
+            &review,
+            &[
+                "Source: External checks",
+                "File: checks.toml",
+                "Review external definition before running.",
+                "Execution:",
+                &format!("Type `{token}`"),
+                "Input: <empty>",
+            ],
+        );
+        let compact = rendered_buffer(&mut state, 100, 24);
+        assert!(compact.contains(&format!("Type `{token}`")));
+        assert!(compact.contains("Input: <empty>"));
+        for value in token.chars() {
+            handle_key_code(&mut state, KeyCode::Char(value));
+        }
+        handle_key_code(&mut state, KeyCode::Enter);
+        let mut executor = TestExecutor::default();
+        execute_pending_command(&mut state, &mut executor);
+        assert_eq!(executor.calls, vec![("external-check".to_owned(), true)]);
+        let completed = rendered_buffer(&mut state, 140, 44);
+        assert!(!completed.contains("Review external definition before running."));
+        assert!(!completed.contains(&format!("Type `{token}`")));
+    }
+}
+
+#[test]
 fn executable_empty_states_explain_recovery_without_starting_work() {
     let mut search_state = test_state();
     search_state.search_query = "no-such-executable".to_owned();
@@ -1927,6 +1996,10 @@ fn run_sequence_modal_collects_params_and_confirmation_before_execution() {
         ]]
     );
     assert!(state.response.contains("Sequence sms-send-check"));
+    let completed = rendered_buffer(&mut state, 120, 32);
+    assert!(!completed.contains("Resolved values:"));
+    assert!(!completed.contains("What will happen:"));
+    assert!(!completed.contains("Type `run` to run."));
     assert_eq!(
         state.active_command.as_ref().map(|command| command.kind),
         Some(ExecutableKind::Sequence)
@@ -2227,6 +2300,7 @@ fn every_sequence_modal_phase_keeps_identity_and_only_phase_relevant_content() {
         let buffer = rendered_buffer(&mut state, 160, 44);
         assert!(buffer.contains(&format!("{title}: {name}")));
         assert!(!buffer.contains(&format!("Purpose: {purpose}")));
+        assert!(!buffer.contains("Review external definition before running."));
         assert!(buffer.contains("Review 1-"));
         assert!(!buffer.contains("Details "));
         assert_contains_in_order(
@@ -2978,6 +3052,9 @@ fn run_sequence_modal_can_refresh_loaded_sms_candidates_with_confirmation() {
     let refreshed = rendered_buffer(&mut state, 150, 36);
     assert!(refreshed.contains("Candidates: last sms-receive-check result (1 total"));
     assert!(refreshed.contains("storage=8"));
+    assert!(!refreshed.contains("Confirm action"));
+    assert!(!refreshed.contains("What will happen:"));
+    assert!(!refreshed.contains("Type `run` to run."));
 }
 
 #[test]
@@ -3337,6 +3414,9 @@ fn edit_before_run_material_command_requires_confirmation() {
     execute_pending_command(&mut state, &mut executor);
 
     assert_eq!(executor.calls, vec![("edited".to_owned(), true)]);
+    let completed = rendered_buffer(&mut state, 120, 32);
+    assert!(!completed.contains("What will happen:"));
+    assert!(!completed.contains("Type `run` to send."));
 }
 
 #[test]

@@ -1089,6 +1089,7 @@ mod tests {
         assert!(!prompt.contains("Risk:"));
         assert!(transport.written_commands().is_empty());
 
+        output.clear();
         handle_bridge_line(
             &mut state,
             &mut transport,
@@ -1100,6 +1101,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(transport.written_commands(), ["ATE0\r"]);
+        assert_eq!(output, b"ATE0\r\r\nOK\r\n");
     }
 
     #[test]
@@ -1151,7 +1153,7 @@ mod tests {
         )
         .unwrap();
 
-        let prompt = String::from_utf8(output).unwrap();
+        let prompt = std::str::from_utf8(&output).unwrap();
         assert!(prompt.contains("AT command: AT+VENDOR=1"));
         assert!(prompt.contains("Effects are not fully known."));
         assert!(!prompt.contains("! Effects are not fully known"));
@@ -1161,6 +1163,19 @@ mod tests {
         assert!(prompt.contains("Type `unknown`"));
         assert!(!prompt.contains("Assessment:"));
         assert!(transport.written_commands().is_empty());
+
+        output.clear();
+        handle_bridge_line(
+            &mut state,
+            &mut transport,
+            &mut output,
+            "unknown".to_owned(),
+            Duration::from_secs(30),
+            None,
+        )
+        .unwrap();
+        assert_eq!(transport.written_commands(), ["AT+VENDOR=1\r"]);
+        assert_eq!(output, b"\r\nOK\r\n");
     }
 
     #[test]

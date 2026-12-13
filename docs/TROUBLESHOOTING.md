@@ -400,9 +400,11 @@ paths when `index` is omitted. In a non-interactive or JSON invocation, run
 `sms-receive-check` explicitly, obtain the storage index, and rerun with
 `--param index=<INDEX>`; atctl does not execute the provider silently.
 
-Review the destination, message body, or storage index shown before USB access,
-then enter the requested `run` or `unknown` confirmation. During execution, Status shows the
-current step and Response shows command material, modem response, decoded SMS,
+At an interactive prompt, review the destination, message body, or storage
+index before entering `run` or `unknown`. If you use
+[CLI approval flags](SAFETY.md#direct-send-policy), check those values before
+invocation because the CLI will skip that prompt. During execution, TUI
+Status shows the current step and Response shows command material, modem response, decoded SMS,
 analysis, notes, and the final result in separate sections. If a candidate
 action fails, read the failure detail in Response and retry the candidate action
 before running the selected Sequence.
@@ -544,12 +546,16 @@ atctl preset run restart-modem
 ```
 
 `modem-functionality` sends `AT+CFUN?` and reads the current functionality
-level. The other three commands require `run` confirmation because their
-reviews show runtime-state and service/connectivity effects. `restart-modem`
-also shows reset/recovery and restart-required reversibility. They may detach
-from the network, restart registration, disrupt PDP state, drop the current
-USB/AT session, or require reconnecting and reselecting the modem. They are not
-ordinary diagnostic checks.
+level. The other three commands change modem state and require approval.
+They may detach from the network, restart registration, disrupt PDP state,
+drop the current USB/AT session, or require reconnecting and reselecting
+the modem.
+
+Inspect `atctl preset show restart-modem` or the interactive review before
+typing `run`. With `--yes`, the CLI skips the review and reports the result
+or error. In the review, `restart required` describes recovery from the
+operation. It does not tell you to restart again. A modem `OK` acknowledges
+the request. Check connectivity separately after the device reconnects.
 
 Quectel-specific power-down is provided only by the Quectel example file preset:
 

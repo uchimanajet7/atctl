@@ -34,9 +34,10 @@ use crate::at::review::{
     is_prompt_required_command,
 };
 use crate::cli::{
-    DEFAULT_COMMAND_TIMEOUT_SECS, LoggingPaths, PresetFileLocationOptions, SendExecution,
-    SequenceFileLocationOptions, TuiDeviceSelection, TuiThemeChoice, execute_tui_preset,
-    execute_tui_sequence, load_presets, load_sequences, logging_paths, tui_device_filter,
+    DEFAULT_COMMAND_TIMEOUT_SECS, EXTERNAL_DEFINITION_REVIEW_NOTICE, LoggingPaths,
+    PresetFileLocationOptions, SendExecution, SequenceFileLocationOptions, TuiDeviceSelection,
+    TuiThemeChoice, execute_tui_preset, execute_tui_sequence, load_presets, load_sequences,
+    logging_paths, tui_device_filter,
 };
 use crate::log::history::{LogListingKind, list_logs};
 use crate::log::raw::{
@@ -70,7 +71,6 @@ const COPY_REQUEST_SENT_FEEDBACK: &str = "Copy request sent.";
 const OUTPUT_UNMASK_ACK: &str = "unmask";
 const RESPONSE_COPY_ACK: &str = "copy";
 const RESPONSE_EXPORT_ACK: &str = "export";
-const EXTERNAL_DEFINITION_REVIEW_NOTICE: &str = "Review this external definition before running it; atctl validates format, duplicate names, masking, and the execution review, but does not certify that it is appropriate for your device, SIM, network, or endpoint.";
 const EXTERNAL_DEFINITION_CONFIRMATION_NOTICE: &str = "Review external definition before running.";
 const TUI_TEXT_WRAP: Wrap = Wrap { trim: false };
 
@@ -6455,6 +6455,18 @@ fn render_help(frame: &mut Frame<'_>, screen: Rect, state: &mut TuiState, theme:
     );
 }
 
+fn file_confirmation_lines(title: &str, path: &str, theme: &TuiTheme) -> [Line<'static>; 3] {
+    let muted = theme.style(TuiStyleRole::Muted);
+    [
+        Line::from(Span::styled(format!("Source: {title}"), muted)),
+        Line::from(Span::styled(format!("File: {path}"), muted)),
+        Line::from(Span::styled(
+            EXTERNAL_DEFINITION_CONFIRMATION_NOTICE,
+            theme.style(TuiStyleRole::Warning),
+        )),
+    ]
+}
+
 fn render_confirmation(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -6471,21 +6483,9 @@ fn render_confirmation(
         format!("Name: {}", confirmation.preset.name),
         theme.style(TuiStyleRole::Emphasis),
     ))];
-    if should_show_preset_source_detail(&confirmation.preset.origin) {
-        text.push(Line::from(Span::styled(
-            format!("Source: {}", confirmation.preset.origin.label()),
-            theme.style(TuiStyleRole::Muted),
-        )));
-        if let Some(path) = confirmation.preset.origin.file_path() {
-            text.push(Line::from(Span::styled(
-                format!("File: {path}"),
-                theme.style(TuiStyleRole::Muted),
-            )));
-            text.push(Line::from(Span::styled(
-                EXTERNAL_DEFINITION_CONFIRMATION_NOTICE,
-                theme.style(TuiStyleRole::Warning),
-            )));
-        }
+    let origin = &confirmation.preset.origin;
+    if let Some(path) = origin.file_path() {
+        text.extend(file_confirmation_lines(origin.label(), path, theme));
     }
     text.push(Line::from(Span::styled(
         format!("Command: {}", confirmation.preset.command),
@@ -7214,7 +7214,19 @@ fn sequence_confirmation_phase_lines(
         .and_then(|params| review_sequence_execution(sequence, &params).ok())
         .unwrap_or_else(|| sequence.review.clone());
     let mut context = Vec::new();
+    if execution_review.requires_confirmation()
+        && let Some(path) = sequence.origin.file_path()
+    {
+        context.extend(file_confirmation_lines(
+            sequence.origin.label(),
+            path,
+            theme,
+        ));
+    }
     if !sequence.params.is_empty() {
+        if !context.is_empty() {
+            context.push(Line::from(""));
+        }
         context.push(Line::from(Span::styled(
             "Resolved values:",
             theme.style(TuiStyleRole::Emphasis),

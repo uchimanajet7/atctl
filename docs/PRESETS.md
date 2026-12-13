@@ -128,8 +128,9 @@ The `set-modem-minimum-functionality`, `set-modem-full-functionality`, and
 `restart-modem` presets are modem state-changing operations, not diagnostic
 reads. They can detach from the network, restart network registration, disrupt
 PDP state, drop the current USB/AT session, or require the user to reconnect
-and reselect the modem. They require a structured review and exact `run`
-confirmation before sending.
+and reselect the modem. Review their effects before approval. Interactive
+confirmation requires `run`. [Non-interactive approval](SAFETY.md#direct-send-policy)
+with `--yes` skips the confirmation display.
 
 ## File Preset TOML
 
@@ -184,6 +185,7 @@ invocation:
 ```sh
 atctl preset list --preset-dir ./presets
 atctl preset list --preset-file ./presets/custom.toml
+atctl preset show custom-modem-response --preset-file ./presets/custom.toml
 atctl preset run custom-modem-response --preset-file ./presets/custom.toml
 atctl tui --preset-dir ./presets
 ```
@@ -200,9 +202,10 @@ Human-readable `atctl preset list` emits each complete Preset name on its own
 line so the displayed value can be passed unchanged to `show` or `run`. It
 groups file definitions by title and path on separate lines. `atctl preset show
 <NAME>` displays the complete AT command, definition, and review without USB
-access. Use `--json` with `list` or `show` for structured records. `atctl preset
-run` identifies an external source before USB access except when
-`--yes --allow-unknown` approves the operation.
+access. Use `--json` with `list` or `show` for structured records. During
+`preset run`, only an interactive confirmation prints the review, source
+path, and file notice. An approved preset or a preset that needs no
+confirmation proceeds directly to execution.
 
 Both explicit options are repeatable. Explicit files are loaded in command-line
 order. Explicit directories are loaded in command-line order, and `.toml` files
@@ -283,6 +286,7 @@ invocation:
 ```sh
 atctl sequence list --sequence-file ./sequences/custom.toml
 atctl sequence list --sequence-dir ./sequences
+atctl sequence show custom-sequence --sequence-file ./sequences/custom.toml
 atctl sequence run custom-sequence --sequence-file ./sequences/custom.toml
 atctl tui --sequence-dir ./sequences
 ```
@@ -311,8 +315,14 @@ and uses that resolved review for confirmation, output, and logs. Values derived
 from modem responses remain
 explicitly unresolved until their normal Sequence step produces them and are
 checked again before their command is written.
-`atctl sequence run` prints a file Sequence's source label, path, and notice
-before USB access except when `--yes --allow-unknown` approves the operation.
+
+During `sequence run`, interactive confirmation includes the resolved review
+and any file source notice. An approved CLI Sequence or one that needs no
+confirmation runs without that display. Check destinations and payloads
+before supplying approval flags. This applies separately to each selected
+candidate provider. See [CLI approval and output](SAFETY.md#direct-send-policy).
+In the TUI, the confirmation for a file Sequence shows its source and path
+in the scrollable Review region above the acknowledgement input.
 
 Preset and Sequence executions participate in the normal masked history and
 session-log lifecycle. See [Logging](SAFETY.md#logging) for protection guidance

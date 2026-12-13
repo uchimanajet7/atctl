@@ -932,7 +932,8 @@ REQ-CLI-SEND-011C: If interactive confirmation is required but standard input
 is not a terminal, direct `send` MUST fail before USB access.
 
 REQ-CLI-SEND-012: For direct `send`, `--yes` MUST authorize a known
-confirmation-required operation non-interactively.
+confirmation-required operation non-interactively. Console output follows
+REQ-REVIEW-007A.
 
 REQ-CLI-SEND-013: For an unknown direct operation, non-interactive authorization
 MUST require both `--yes` and `--allow-unknown`. Console output after that
@@ -1087,14 +1088,11 @@ It MUST NOT disable an explicitly requested raw diagnostic export.
 REQ-CLI-PRESET-RUN-006B: `atctl preset run <NAME>` MUST support the common
 Response export contract in REQ-CLI-RESPONSE-EXPORT-001 through 006.
 
-REQ-CLI-PRESET-RUN-007: When a file preset is executed, CLI and TUI execution
-surfaces MUST show the file preset source label, file path, and a concise
-notice that `atctl` validates file format, duplicate names, masking, and
-the product-derived execution review but does not certify the loaded definition
-for the current device, SIM, network, or endpoint. CLI `preset run` MUST show
-this notice before USB access, including with `--yes` alone, except when
-`--yes --allow-unknown` authorizes the operation under REQ-REVIEW-007A. An
-interactive confirmation MUST include the notice in the same prompt.
+REQ-CLI-PRESET-RUN-007: Interactive confirmation of a file preset MUST
+include its source label, path, and external definition notice in the same
+prompt before USB access. CLI `preset run` MUST follow REQ-REVIEW-007A for
+all origins, including file presets that need no confirmation. Source
+information MUST remain available in `preset show` and TUI Details.
 
 ### 15.7 `atctl sequence list`, `show`, and `run`
 
@@ -1203,20 +1201,18 @@ the exact `--param <NAME>=<VALUE>` retry path. CLI help and list output MAY
 remain compact, but `sequence show` MUST expose provider references for
 candidate-backed parameters in both human-readable and JSON output.
 
-REQ-CLI-SEQ-008C: When a file Sequence is executed, CLI and TUI execution
-surfaces MUST show the Sequence source label, file path, and a concise notice
-that `atctl` validates file format, duplicate names, masking, and the
-product-derived execution review but does not certify the loaded definition
-for the current device, SIM, network, or endpoint. CLI `sequence run` MUST show
-this notice before USB access, including with `--yes` alone, except when
-`--yes --allow-unknown` authorizes the operation under REQ-REVIEW-007A. An
-interactive confirmation MUST include the notice in the same prompt.
+REQ-CLI-SEQ-008C: Interactive confirmation of a file Sequence MUST include
+its source label, path, and external definition notice in the same prompt
+before USB access. CLI `sequence run` MUST apply REQ-REVIEW-007A separately
+to the selected Sequence and each explicitly requested candidate provider
+under REQ-CLI-SEQ-008B. Source information MUST remain available in
+`sequence show` and TUI Details.
 
-REQ-CLI-SEQ-008C1: Before USB access, interactive confirmation and the notice
-for a known material operation approved with `--yes` MUST identify the selected
-operation and show its masked execution-review summary. Interactive confirmation
-MAY show resolved values for operator review. The non-interactive notice MUST
-omit resolved Sequence inputs and payload values.
+REQ-CLI-SEQ-008C1: Interactive confirmation MUST identify the selected
+operation and show its masked execution-review summary before USB access.
+The active review MAY also show resolved values for the operator to check
+under REQ-SEQ-FILE-011 and REQ-SEQ-FILE-012. Non-interactive approval MUST
+NOT echo resolved inputs or payload values in a confirmation or notice.
 
 REQ-CLI-SEQ-008D: `atctl sequence run <SEQUENCE> --no-log` MUST prevent
 creation of new masked command history and session logs for that invocation.
@@ -2670,9 +2666,12 @@ Sequence MUST show `Type unknown to execute`. Both MUST show
 require typed confirmation, the modal MUST show the Enter-to-run instruction.
 All resolved values, applicable before-running notes, operation summary, and
 the consequence-oriented execution review MUST remain available in the
-scrollable Review region. The acknowledgement instruction and current input
-MUST be visually separated below that region and MUST remain pinned while
-Review pages. The footer alone is not sufficient confirmation input visibility.
+scrollable Review region. For file Sequences requiring typed confirmation,
+this region MUST include the source, path, and external definition notice
+from REQ-CLI-SEQ-008C, as for file presets. The acknowledgement instruction
+and current input MUST be visually separated below that region and MUST
+remain pinned while Review pages. The footer alone is not sufficient
+confirmation input visibility.
 
 REQ-TUI-SEQ-006I: Sequence value input and ordinary review are focus phases and
 MUST use the focus/cyan visual role. A resolved Sequence that does not require
@@ -3173,13 +3172,26 @@ consequences. Interactive confirmation MUST display that review and require the
 exact `unknown` acknowledgement. Non-interactive CLI execution MUST require both
 `--yes` and `--allow-unknown`.
 
-REQ-REVIEW-007A: When `--yes --allow-unknown` authorizes an unknown operation,
-CLI `send`, `preset run`, and `sequence run` MUST omit the entire pre-execution
-`Authorized operation review` from the console, including any file definition's
-source notice. Execution results, error messages, exit status, and independent
-warnings such as the raw diagnostic export warning MUST follow their normal
-output contracts. Structured review output follows REQ-REVIEW-012. See the
-[decision and sources](DECISIONS.md#oq-031-cli-output-after-explicit-unknown-operation-approval).
+REQ-REVIEW-007A: Interactive CLI, TUI, and PTY confirmations MUST show the
+applicable review while the operator can still proceed or cancel. They
+MUST NOT repeat the review after approval. For external definitions, the
+CLI confirmation and TUI session load notice MUST explain that format,
+duplicate-name, masking, and execution-review checks cannot certify
+suitability for the current device, SIM, network, or endpoint. TUI
+confirmation MUST identify the applicable file and include the concise
+external definition notice.
+
+CLI `send`, `preset run`, and `sequence run` MUST omit the entire
+`Authorized operation review` and any standalone file source, path, or
+external definition notice when the operation requires no confirmation,
+when `--yes` authorizes a known operation, or when `--yes --allow-unknown`
+authorizes an unknown operation. This applies to text and `--json` runs,
+including stderr, regardless of definition origin or terminal attachment.
+It MUST NOT suppress progress, results, errors, exit status, or independent
+warnings such as the raw diagnostic export warning. The product MUST still
+derive and authorize the operation before sending. Structured review and
+origin data follow REQ-REVIEW-012 and REQ-REVIEW-012A. See the
+[decision and comparisons](DECISIONS.md#oq-032-when-to-display-an-execution-review).
 
 REQ-REVIEW-008: Syntactic query or test forms not covered by maintained command
 knowledge MUST remain unknown. Query syntax alone MUST NOT be used to infer
@@ -3455,10 +3467,10 @@ disable-command-echo: ATE0 [confirmation required]
 restart the modem. They are standard UE AT commands, but they are not diagnostic
 reads. Their reviews MUST show the runtime-state and service/connectivity
 effects; `AT+CFUN=1,1` MUST also show its reset/recovery effect and
-restart-required reversibility. They require typed `run` confirmation and MUST
-be documented as commands that may detach from the network, restart
-registration, drop the current USB/AT session, or require the user to reconnect
-and reselect the modem.
+restart-required reversibility. They require authorization under REQ-REVIEW-006
+(typed `run` interactively) and MUST be documented as commands that may detach
+from the network, restart registration, drop the current USB/AT session, or
+require the user to reconnect and reselect the modem.
 
 APN setting and SMS sending are valid product workflows, but commands that
 change modem state or require prompt/body interaction MUST remain behind the
@@ -3628,6 +3640,11 @@ sms-receive-check
 sms-read-message
 sms-reply-check
 ```
+
+For the SMS workflows below, pre-send displays and typed acknowledgements
+apply to interactive review. Non-interactive CLI execution MUST enforce the
+same resolved-operation checks and follow REQ-REVIEW-006 through
+REQ-REVIEW-007A for authorization and console output.
 
 `sms-send-check` SHOULD use standard 3GPP TS 27.005 SMS commands. It MUST
 collect the recipient and message body as parameters, treat both as sensitive,
@@ -3913,8 +3930,8 @@ REQ-SEQ-FILE-011: A Sequence MAY define `[[sequences.review]]` items with
 from Sequence parameters and derived values such as `{{payload_len}}`. When a
 Sequence defines no review items, the product SHOULD review the supplied
 parameters by label before sending. Review items support the user's send
-decision and MUST be shown before USB access for confirmation-required
-Sequences.
+decision and MUST be shown before USB access in interactive confirmation.
+CLI runs without a confirmation prompt follow REQ-CLI-SEQ-008C1.
 
 REQ-SEQ-FILE-012: Active Sequence input and pre-send review surfaces MAY show
 the current typed values for sensitive review items because the operator must be
@@ -4716,6 +4733,14 @@ require a separate explicit operator action.
 REQ-TEST-001: Unit tests MUST cover masking, AT parser status detection, command
 and preset execution review, authorization boundaries, and CLI argument parsing
 where practical.
+
+REQ-TEST-001A: Tests MUST exercise REQ-REVIEW-007A across direct commands,
+Presets, and Sequences, including file definitions and candidate providers.
+Check interactive review and cancellation, invalid approvals, and the absence
+of automatic review and file notices for each authorization outcome that
+runs without a prompt. Verify successful and failed responses, exit behavior,
+independent warnings, and masked structured review and origin data. Include
+the corresponding interactive confirmation paths in TUI and PTY coverage.
 
 REQ-TEST-002: USB transport MUST be testable through a mock transport or fixture
 without requiring physical hardware.

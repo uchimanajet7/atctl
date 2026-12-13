@@ -79,10 +79,10 @@ AT+CGDCONT=1,"IP","soracom.io"
 
 This command requires explicit user selection and confirmation.
 
-Before running an APN-changing command, verify the target PDP context, APN,
-authentication method, and credentials. `atctl` shows the definition source,
-derives the execution review, masks credentials, and requests confirmation before the
-command reaches USB.
+Before approving an APN change, verify the target PDP context, APN,
+authentication method, and credentials. For file presets, check the source
+in `preset show` or TUI Details. `atctl` derives the execution review, masks
+credentials, and requires approval before the command reaches USB.
 
 PDP authentication commands require the same treatment. `AT+CGAUTH?` is a
 read-style diagnostic, but its response can include APN authentication
@@ -289,9 +289,9 @@ state-changing `AT+CFUN=...` commands as runtime/service-interruption effects;
 Quectel-specific and belongs in the Quectel file preset example, not in
 vendor-neutral product presets.
 
-Select these commands only when the listed side effects are acceptable, and type
-`run` before sending. They are state-changing operations, not
-generic read-only diagnostics.
+Select these commands only when the listed side effects are acceptable.
+At an interactive prompt, type `run` to proceed. If you supply `--yes`,
+check the command and its effects before invoking it.
 
 See [Product Presets](PRESETS.md#product-presets) for the complete preset
 reference and [Modem Functionality Changes](TROUBLESHOOTING.md#modem-functionality-changes)
@@ -368,8 +368,8 @@ Change commands:
   command and structured execution review.
 - The user types `run` for a known material operation or `unknown` for an
   unknown operation before the command is sent.
-- If confirmation is required but standard input is not a terminal, the command
-  fails before USB access.
+- If interactive confirmation is required and standard input is not a
+  terminal, the command fails before USB access.
 - `atctl` reviews product-known standard and vendor-specific command forms before
   execution. Commands not covered by those rules remain unknown.
 
@@ -385,11 +385,16 @@ For an unknown operation, both flags are required:
 atctl send 'AT+VENDOR=1' --yes --allow-unknown
 ```
 
-With both flags, `send`, `preset run`, and `sequence run` skip the
-`Authorized operation review` on stderr, including any file source notice.
-Each invocation still prints its result or reports its error. With `--json`,
-the result includes the structured `execution_review`. See the
-[decision and sources](DECISIONS.md#oq-031-cli-output-after-explicit-unknown-operation-approval).
+For `send`, `preset run`, and `sequence run`, check the operation before
+supplying approval flags. An interactive confirmation shows the review and
+any file source notice while you can still cancel. An approved operation or
+one that needs no confirmation runs without printing either message, even
+with `--json`. Each candidate provider follows the same rule independently.
+
+Results, errors, exit status, and separate warnings such as the raw export
+warning are unchanged. Execution JSON and normal logs retain
+`execution_review` and the operation's origin where applicable. See the
+[decision and comparisons](DECISIONS.md#oq-032-when-to-display-an-execution-review).
 
 `--allow-unknown` without `--yes` fails, and `--allow-unknown` is rejected for a
 known operation. This makes unknown authorization explicit without claiming a

@@ -299,6 +299,10 @@ fn help_describes_primary_product_options() {
     let sequence_run_help = String::from_utf8(sequence_run_help).unwrap();
     assert!(sequence_run_help.contains("--export-response <PATH>"));
     assert!(sequence_run_help.contains("follows --no-mask"));
+    for help in [&send_help, &preset_run_help, &sequence_run_help] {
+        assert!(help.contains(YES_HELP));
+        assert!(help.contains(ALLOW_UNKNOWN_HELP));
+    }
 
     let mut command = Cli::command();
     let tui = command.find_subcommand_mut("tui").expect("tui subcommand");
@@ -962,13 +966,23 @@ fn sequence_json_output_includes_structured_steps_and_notes() {
     assert!(!output.contains("raw payload"));
 }
 
+fn sequence_run_args(name: &str) -> SequenceRunArgs {
+    let cli = Cli::try_parse_from(["atctl", "sequence", "run", name]).unwrap();
+    let Command::Sequence(SequenceArgs {
+        command: SequenceCommand::Run(args),
+    }) = cli.command
+    else {
+        panic!("expected sequence run");
+    };
+    args
+}
+
 #[test]
-fn noninteractive_sequence_review_does_not_repeat_resolved_values() {
-    let sequence = sequence_builtins()
-        .into_iter()
-        .find(|sequence| sequence.name == "sms-send-check")
-        .unwrap();
-    let params = vec![
+fn resolved_sequence_values_appear_only_while_the_operator_can_cancel() {
+    let sequences = sequence_builtins();
+    let sequence = find_sequence(&sequences, "sms-send-check").unwrap();
+    let mut args = sequence_run_args(&sequence.name);
+    args.params = vec![
         SequenceParamValue {
             name: "recipient".to_owned(),
             value: "+819012345678".to_owned(),
@@ -978,57 +992,118 @@ fn noninteractive_sequence_review_does_not_repeat_resolved_values() {
             value: "private message body".to_owned(),
         },
     ];
-    let review = review_sequence_execution(&sequence, &params).unwrap();
-    let mut lines = operation_identity_output_lines(&OperationIdentity::sequence(&sequence));
-    lines.extend(execution_review_output_lines(&review));
-    let notice = lines.join("\n");
+    let values = render_sequence_review(sequence, &args.params).unwrap();
+    let review = review_sequence_execution(sequence, &args.params).unwrap();
+    let mut prompt = TestConfirmationPrompt::default();
+    let error = authorize_cli_sequence(sequence, &values, &review, &args, &mut prompt).unwrap_err();
+    assert!(matches!(error, AtctlError::ConfirmationRequired));
+    assert_eq!(prompt.calls, 1);
+    assert!(prompt.output.contains("Name: sms-send-check"));
+    assert!(prompt.output.contains("Purpose:"));
+    assert!(prompt.output.contains("+819012345678"));
+    assert!(prompt.output.contains("private message body"));
+    assert!(!prompt.output.contains("Review this external definition"));
+    assert!(prompt.output.ends_with("Type `run` to continue: "));
 
-    assert!(notice.contains("Name: sms-send-check"));
-    assert!(notice.contains("Purpose:"));
-    assert!(!notice.contains("+819012345678"));
-    assert!(!notice.contains("private message body"));
-    assert!(!notice.contains("Payload:"));
+    args.yes = true;
+    for json in [false, true] {
+        args.json = json;
+        let mut prompt = TestConfirmationPrompt::default();
+        authorize_cli_sequence(sequence, &values, &review, &args, &mut prompt).unwrap();
+        assert!(prompt.output.is_empty());
+    }
 }
 
 #[test]
-fn approved_unknown_file_sequence_skips_review_and_source_notice() {
-    let sequences = crate::sequences::loader::parse_sequences(
-        r#"
-        title = "Vendor queries"
-        [[sequences]]
-        name = "vendor-query"
-        summary = "Read vendor status"
-        [[sequences.steps]]
-        id = "query"
-        send = "AT+VENDOR?"
-        expect = "OK"
-        "#,
-    )
-    .unwrap();
-    let cli = Cli::try_parse_from([
-        "atctl",
-        "sequence",
-        "run",
-        "vendor-query",
-        "--yes",
-        "--allow-unknown",
-    ])
-    .unwrap();
-    let Command::Sequence(SequenceArgs {
-        command: SequenceCommand::Run(args),
-    }) = cli.command
-    else {
-        panic!("expected sequence run");
-    };
-    let sequence = find_sequence(&sequences, &args.name).unwrap();
-    let review = review_sequence_execution(sequence, &args.params).unwrap();
-    let mut prompt = TestConfirmationPrompt::default();
+fn file_sequence_confirmation_and_results_follow_the_resolved_operation() {
+    for (command, yes, allow_unknown, token) in AUTHORIZATION_CASES {
+        let sequences = crate::sequences::loader::parse_sequences_with_source(
+            &format!(
+                r#"
+                title = "Custom checks"
+                [[sequences]]
+                name = "check"
+                summary = "Check the modem"
+                [[sequences.steps]]
+                id = "query"
+                send = "{command}"
+                expect = "OK"
+                "#
+            ),
+            "checks.toml",
+        )
+        .unwrap();
+        let sequence = &sequences[0];
+        let mut args = sequence_run_args(&sequence.name);
+        args.yes = yes;
+        args.allow_unknown = allow_unknown;
+        let review = review_sequence_execution(sequence, &[]).unwrap();
+        let mut prompt = TestConfirmationPrompt {
+            allow: true,
+            ..Default::default()
+        };
+        authorize_cli_sequence(sequence, &[], &review, &args, &mut prompt).unwrap();
+        prompt.assert_file_review(token);
 
-    authorize_cli_sequence(sequence, &[], &review, &args, &mut prompt).unwrap();
+        for (response, success) in [("OK", true), ("ERROR", false)] {
+            let transport =
+                MockTransport::with_response(format!("\r\n{response}\r\n").into_bytes());
+            let execution =
+                execute_sequence(sequence, &[], transport, Duration::from_secs(3), true, None)
+                    .unwrap();
+            assert_eq!(sequence_status_result(&execution, false).is_ok(), success);
+            let text = format_sequence_output(sequence, &execution, true, false).unwrap();
+            assert!(text.contains(response));
+            assert!(!text.contains("Authorized operation review"));
+            assert!(!text.contains("Review this external definition"));
+            let json: serde_json::Value = serde_json::from_str(
+                &format_sequence_output(sequence, &execution, true, true).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(json["operation"]["definition"]["path"], "checks.toml");
+            assert_eq!(
+                json["execution_review"]["assessment"],
+                review.assessment.to_string()
+            );
+            assert_eq!(json["masked"], true);
+        }
+    }
+}
 
-    assert_eq!(prompt.calls, 0);
-    assert_eq!(prompt.review_notices, 0);
-    assert_eq!(prompt.source_notices, 0);
+#[test]
+fn selected_candidate_providers_use_their_own_confirmation() {
+    let presets = builtins();
+    let sequences = sequence_builtins();
+    let mut args = sequence_run_args("sms-read-message");
+    for yes in [false, true] {
+        args.yes = yes;
+        let mut prompt = TestConfirmationPrompt {
+            allow: true,
+            ..Default::default()
+        };
+        for provider in SequenceCandidateSource::PdpContext.providers() {
+            let preset = find_preset(&presets, provider.name).unwrap();
+            authorize_command_execution(
+                &send_args_from_sequence_candidate_preset(preset, &args),
+                &mut prompt,
+                &preset.review,
+                &OperationIdentity::preset(preset),
+            )
+            .unwrap();
+        }
+        assert!(prompt.output.is_empty());
+        let provider = SequenceCandidateSource::SmsMessage.providers()[0];
+        let sequence = find_sequence(&sequences, provider.name).unwrap();
+        let review = review_sequence_execution(sequence, &[]).unwrap();
+        authorize_cli_sequence(sequence, &[], &review, &args, &mut prompt).unwrap();
+        if yes {
+            assert!(prompt.output.is_empty());
+        } else {
+            assert_eq!(prompt.calls, 1);
+            assert!(prompt.output.contains("Name: sms-receive-check"));
+            assert!(prompt.output.ends_with("Type `run` to continue: "));
+        }
+    }
 }
 
 #[test]
@@ -1447,82 +1522,24 @@ fn sequence_lookup_error_points_to_the_exact_loaded_name_list() {
     ));
 }
 
-#[test]
-fn preset_execution_uses_product_derived_review() {
-    let preset = Preset::new(
-        "verbose-errors",
-        "AT+CMEE=2",
-        Vec::new(),
-        PresetOrigin::file("Custom commands", "presets.toml", None),
-    );
-    let run_args = preset_run_args("verbose-errors");
-    let send_args = send_args_from_preset(&preset, &run_args);
-    let transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());
-    let mut prompt = TestConfirmationPrompt {
-        allow: true,
-        ..Default::default()
-    };
-
-    let execution = execute_command_with_confirmation(
-        &send_args,
-        transport,
-        &mut prompt,
-        preset.review.clone(),
-        ExecutionSurface::Cli,
-        OperationIdentity::preset(&preset),
-        external_preset_source(&preset),
-    )
-    .unwrap();
-
-    assert_eq!(execution.review.assessment, Assessment::Known);
-    assert!(execution.review.confirmation_required);
-    assert_eq!(prompt.calls, 1);
-    assert_eq!(prompt.source_notices, 0);
-}
+// Command, --yes, --allow-unknown, and the required interactive token.
+const AUTHORIZATION_CASES: [(&str, bool, bool, Option<&str>); 6] = [
+    ("AT", false, false, None),
+    ("AT", true, false, None),
+    ("AT+CMEE=2", false, false, Some("run")),
+    ("AT+CMEE=2", true, false, None),
+    ("AT+VENDOR?", false, false, Some("unknown")),
+    ("AT+VENDOR?", true, true, None),
+];
 
 #[test]
-fn file_preset_yes_still_reports_external_notice_before_transport() {
-    let preset = Preset::new(
-        "verbose-errors",
-        "AT+CMEE=2",
-        Vec::new(),
-        PresetOrigin::file("Custom commands", "presets.toml", None),
-    );
-    let mut run_args = preset_run_args("verbose-errors");
-    run_args.yes = true;
-    let send_args = send_args_from_preset(&preset, &run_args);
-    let transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());
-    let mut prompt = TestConfirmationPrompt::default();
-
-    let execution = execute_command_with_confirmation(
-        &send_args,
-        transport,
-        &mut prompt,
-        preset.review.clone(),
-        ExecutionSurface::Cli,
-        OperationIdentity::preset(&preset),
-        external_preset_source(&preset),
-    )
-    .unwrap();
-
-    assert!(execution.review.confirmation_required);
-    assert_eq!(prompt.calls, 0);
-    assert_eq!(prompt.source_notices, 1);
-}
-
-#[test]
-fn file_preset_notices_follow_the_operation_authorization() {
-    for (command, yes, allow_unknown, reviews, source_notices) in [
-        ("AT", false, false, 0, 1),
-        ("AT+CMEE=2", false, false, 0, 0),
-        ("AT+CMEE=2", true, false, 1, 1),
-        ("AT+VENDOR?", true, true, 0, 0),
-    ] {
+fn file_preset_review_and_source_appear_only_at_interactive_confirmation() {
+    for (command, yes, allow_unknown, token) in AUTHORIZATION_CASES {
         let preset = Preset::new(
-            "file-command",
+            "check",
             command,
             Vec::new(),
-            PresetOrigin::file("Custom commands", "presets.toml", None),
+            PresetOrigin::file("Custom checks", "checks.toml", None),
         );
         let args = PresetRunArgs {
             yes,
@@ -1533,16 +1550,68 @@ fn file_preset_notices_follow_the_operation_authorization() {
             allow: true,
             ..Default::default()
         };
-        authorize_command_execution(
+        let execution = execute_command_with_confirmation(
             &send_args_from_preset(&preset, &args),
+            MockTransport::with_response(b"\r\nOK\r\n".to_vec()),
             &mut prompt,
-            &preset.review,
-            &OperationIdentity::preset(&preset),
-            external_preset_source(&preset),
+            preset.review.clone(),
+            ExecutionSurface::Cli,
+            OperationIdentity::preset(&preset),
         )
         .unwrap();
-        assert_eq!(prompt.review_notices, reviews, "{command}");
-        assert_eq!(prompt.source_notices, source_notices, "{command}");
+
+        prompt.assert_file_review(token);
+        assert_eq!(format_send_output(&execution, false).unwrap(), "\r\nOK\r\n");
+        let json: serde_json::Value =
+            serde_json::from_str(&format_send_output(&execution, true).unwrap()).unwrap();
+        assert_eq!(json["operation"]["definition"]["path"], "checks.toml");
+        assert_eq!(
+            json["execution_review"]["assessment"],
+            preset.review.assessment.to_string()
+        );
+        assert_eq!(json["masked"], true);
+    }
+}
+
+#[test]
+fn restart_modem_shows_the_effects_only_before_approval_and_keeps_the_result() {
+    let presets = builtins();
+    let preset = find_preset(&presets, "restart-modem").unwrap();
+    let mut args = preset_run_args(&preset.name);
+    for (yes, json) in [(false, false), (true, false), (true, true)] {
+        args.yes = yes;
+        args.json = json;
+        for (response, success) in [("\r\nOK\r\n", true), ("\r\nERROR\r\n", false)] {
+            let mut prompt = TestConfirmationPrompt {
+                allow: true,
+                ..Default::default()
+            };
+            let execution = execute_command_with_confirmation(
+                &send_args_from_preset(preset, &args),
+                MockTransport::with_response(response.as_bytes().to_vec()),
+                &mut prompt,
+                preset.review.clone(),
+                ExecutionSurface::Cli,
+                OperationIdentity::preset(preset),
+            )
+            .unwrap();
+
+            if yes {
+                assert!(prompt.output.is_empty());
+            } else {
+                assert_eq!(prompt.calls, 1);
+                assert!(prompt.output.contains("AT command: AT+CFUN=1,1"));
+                assert!(prompt.output.contains("restart required"));
+                assert!(prompt.output.ends_with("Type `run` to continue: "));
+            }
+            assert_eq!(send_status_result(&execution, false).is_ok(), success);
+            assert_eq!(format_send_output(&execution, false).unwrap(), response);
+            let json: serde_json::Value =
+                serde_json::from_str(&format_send_output(&execution, true).unwrap()).unwrap();
+            assert_eq!(json["operation"]["name"], "restart-modem");
+            assert_eq!(json["execution_review"]["confirmation_required"], true);
+            assert_eq!(json["response"], response);
+        }
     }
 }
 
@@ -1797,7 +1866,7 @@ fn raw_log_preflight_accepts_canonical_ack_for_cli_sequence_and_pty() {
     let mut send = send_args("AT");
     send.raw_log_file = Some(dir.join("send.rawlog"));
     send.raw_log_ack = Some(RAW_LOG_ACK.to_owned());
-    let mut prompt = NonInteractiveConfirmationPrompt;
+    let mut prompt = RejectingConfirmationPrompt;
     assert!(
         prepare_raw_log_config(&send, &mut prompt, ExecutionSurface::Cli)
             .unwrap()
@@ -1978,6 +2047,7 @@ fn send_yes_bypasses_known_interactive_confirmation() {
     assert_eq!(execution.status, AtStatus::Ok);
     assert_eq!(execution.review.assessment, Assessment::Known);
     assert_eq!(prompt.calls, 0);
+    assert!(prompt.output.is_empty());
 }
 
 #[test]
@@ -2032,7 +2102,7 @@ fn approved_unknown_send_skips_review_and_preserves_modem_results() {
         let execution = execute_send_with_confirmation(&args, transport, &mut prompt).unwrap();
 
         assert_eq!(prompt.calls, 0);
-        assert_eq!(prompt.review_notices, 0);
+        assert!(prompt.output.is_empty());
         assert_eq!(format_send_output(&execution, false).unwrap(), response);
         assert_eq!(send_status_result(&execution, false).is_ok(), success);
         let json: serde_json::Value =
@@ -2058,39 +2128,42 @@ fn send_rejects_zero_timeout_before_transport_access() {
 struct TestConfirmationPrompt {
     allow: bool,
     calls: usize,
-    source_notices: usize,
-    review_notices: usize,
+    output: String,
+}
+
+impl TestConfirmationPrompt {
+    fn assert_file_review(&self, token: Option<&str>) {
+        let Some(token) = token else {
+            assert_eq!(self.calls, 0);
+            assert!(self.output.is_empty(), "unexpected prompt: {}", self.output);
+            return;
+        };
+        assert_eq!(self.calls, 1);
+        assert_eq!(self.output.matches("Source: Custom checks").count(), 1);
+        assert_eq!(self.output.matches("File: checks.toml").count(), 1);
+        assert_eq!(
+            self.output
+                .matches("Review this external definition")
+                .count(),
+            1
+        );
+        assert!(!self.output.contains("Authorized operation review"));
+        assert!(
+            self.output
+                .ends_with(&format!("Type `{token}` to continue: "))
+        );
+        assert_eq!(
+            self.output.contains(UNKNOWN_EFFECTS_NOTICE),
+            token == "unknown"
+        );
+    }
 }
 
 impl ConfirmationPrompt for TestConfirmationPrompt {
-    fn notice_authorized_execution(
-        &mut self,
-        _operation: &OperationIdentity,
-        _review: &ExecutionReview,
-        source: Option<ExternalDefinitionSource<'_>>,
-    ) -> Result<()> {
-        self.review_notices += 1;
-        if let Some(source) = source {
-            self.notice_external_definition(source)?;
-        }
-        Ok(())
-    }
-
-    fn notice_external_definition(
-        &mut self,
-        _external_source: ExternalDefinitionSource<'_>,
-    ) -> Result<()> {
-        self.source_notices += 1;
-        Ok(())
-    }
-
-    fn confirm(
-        &mut self,
-        _operation: &OperationIdentity,
-        _review: &ExecutionReview,
-        _external_source: Option<ExternalDefinitionSource<'_>>,
-    ) -> Result<()> {
+    fn confirm(&mut self, message: &str, token: &str) -> Result<()> {
         self.calls += 1;
+        self.output.push_str(message);
+        assert!(message.ends_with(&format!("Type `{token}` to continue: ")));
         if self.allow {
             Ok(())
         } else {

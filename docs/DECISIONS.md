@@ -76,8 +76,8 @@ ordered label. Unknown means the product cannot establish complete semantics;
 it is not a promise that every harmful unknown command can be identified.
 
 Contract and guidance: [SPEC.md](SPEC.md) execution-review requirements and
-[SAFETY.md](SAFETY.md). For console output after explicit CLI approval of an
-unknown operation, see [OQ-031](#oq-031-cli-output-after-explicit-unknown-operation-approval).
+[SAFETY.md](SAFETY.md). For the current console presentation rule, see
+[OQ-032](#oq-032-when-to-display-an-execution-review).
 
 ## OQ-005: Source Repository Release Artifacts
 
@@ -716,6 +716,9 @@ procedures and controlled projections.
 
 Status: accepted
 
+[OQ-032](#oq-032-when-to-display-an-execution-review) supersedes the
+unknown-only scope of this decision and retains its rationale.
+
 This decision supersedes OQ-004's console presentation for an unknown operation
 approved with `--yes --allow-unknown`. The operator has already authorized this
 invocation by supplying both flags. Printing the same review on every invocation
@@ -734,3 +737,54 @@ user can take action and explains how repeated warnings reduce the visibility
 of significant problems. In atctl, an execution error still calls for attention
 after approval and keeps its normal diagnostic and exit status.
 [Microsoft, Warning Messages](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-warn#avoid-overwarning).
+
+## OQ-032: When to Display an Execution Review
+
+Status: accepted
+
+This decision extends [OQ-031](#oq-031-cli-output-after-explicit-unknown-operation-approval)
+and supersedes the remaining console presentation rules in
+[OQ-004](#oq-004-at-execution-review-and-confirmation-policy). The operator
+must be able to use the review to decide whether to proceed. The operation's
+effects determine which approval is required. The opportunity to act on the
+information determines when to display it.
+
+In [v0.3.0](https://github.com/uchimanajet7/atctl/blob/v0.3.0/src/cli.rs#L1800-L1819),
+`--yes --allow-unknown` skipped the review, but `--yes` on a known operation
+still printed it. For example, after an operator approved `restart-modem`
+in a calling script, the CLI printed `restart required` before sending the
+command. That describes anticipated recovery. It cannot establish whether
+the modem accepted the request or whether the device has reconnected.
+The CLI also told operators to review file definitions immediately before
+running observations that required no confirmation. Neither message waited
+for input. Both could obscure the actual response or failure.
+
+| Operator's opportunity | Decision |
+|---|---|
+| Inspect a Preset or Sequence before choosing it | Keep the definition, origin, and review in CLI `show` and TUI Details. |
+| Proceed or cancel | Present the review of the resolved operation at the interactive decision, including the applicable file notice. |
+| Already approved or no confirmation needed | Omit the automatic review and file notice. Report progress, results, failures, and independent warnings as usual. |
+
+Applying the exception only to unknown commands left the same problem for
+known commands. Suppressing stderr in the caller would also hide failures
+and independent warnings. The CLI therefore controls these messages at
+confirmation time for each operation, including candidate acquisition.
+Structured review and origin data remain available in JSON and normal logs.
+
+### Comparisons and rationale
+
+The following sources were checked on 2026-12-12. The CLI examples illustrate
+output behavior. The design guidance explains the timing of a decision and
+its feedback.
+
+| Public reference | Relevant behavior and application to atctl |
+|---|---|
+| [i2cget options](https://manpages.debian.org/trixie/i2c-tools/i2cget.8.en.html#OPTIONS) and [implementation](https://kernel.googlesource.com/pub/scm/utils/i2c-tools/i2c-tools/+/refs/heads/master/tools/i2cget.c#262) | `-y` skips the warning and confirmation together. The hardware read still returns a value or reports failure. The same distinction applies to a modem response. |
+| [GitHub CLI `gh release delete`](https://cli.github.com/manual/gh_release_delete) and [v2.107.0 implementation](https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/release/delete/delete.go#L55-L114) | `--yes` skips confirmation. Terminal output still reports deletion and, when applicable, that the tag remains. A consequence the operator can address still matters after approval. |
+| [Command Line Interface Guidelines, Output](https://clig.dev/#output) | Report the state change so the operator can tell what actually happened. A predicted effect cannot serve as an execution result. |
+| [Microsoft, Warning Messages](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-warn) | Avoid warnings that cannot change the user's action. Repeating a file review instruction without waiting for a decision reduces the visibility of important diagnostics. |
+| Digital Agency of Japan, Design System v2.18.4, [modal dialogs](https://design.digital.go.jp/dads/components/modal-dialog/) and [notification banners](https://design.digital.go.jp/dads/components/notification-banner/) | Put decision information where the choice is made. After the action, communicate completion or failure. These principles apply across CLI, TUI, and PTY even though their controls differ. |
+
+The normative rules are in [SPEC.md, Execution Review Model](SPEC.md#171-execution-review-model),
+especially `REQ-REVIEW-007A`. See [SAFETY.md](SAFETY.md#direct-send-policy)
+for the approval flags.
