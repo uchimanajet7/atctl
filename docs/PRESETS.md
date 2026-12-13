@@ -93,11 +93,12 @@ runtime control.
 | `active-pdp-contexts` | `AT+CGACT?` | `pdp` | not required | Check active PDP contexts. | 3GPP TS 27.007 |
 | `pdp-addresses` | `AT+CGPADDR` | `pdp` | not required | Read PDP context IP address assignments. | 3GPP TS 27.007 |
 | `pdp-address-capabilities` | `AT+CGPADDR=?` | `pdp` | not required | Read PDP address command support. | 3GPP TS 27.007 |
-| `pdp-connection-details` | `AT+CGCONTRDP` | `pdp` | not required | Read PDP connection details. | 3GPP TS 27.007 |
+| `pdp-connection-details` | `AT+CGCONTRDP` | `pdp` | not required | Read dynamic PDP connection details, including DNS addresses when reported. | 3GPP TS 27.007 |
 | `extended-error-report` | `AT+CEER` | `diagnostics` | not required | Read the latest extended modem/network failure report when supported by the modem. | 3GPP TS 27.007 |
 | `error-reporting-status` | `AT+CMEE?` | `diagnostics` | not required | Read whether extended mobile termination errors are enabled. | 3GPP TS 27.007 |
 | `enable-verbose-errors` | `AT+CMEE=2` | `diagnostics` | required | Enable verbose `+CME ERROR` reporting for easier troubleshooting. | 3GPP TS 27.007 |
 | `modem-activity-status` | `AT+CPAS` | `modem`, `diagnostics` | not required | Read whether the modem is ready, unavailable, unknown, or asleep. | 3GPP TS 27.007 |
+| `modem-clock` | `AT+CCLK?` | `modem`, `diagnostics` | not required | Read the modem's real-time clock without sending a network request. | 3GPP TS 27.007 §8.15 |
 | `sms-service-support` | `AT+CSMS?` | `sms` | not required | Check SMS service support. | 3GPP TS 27.005 |
 | `sms-format` | `AT+CMGF?` | `sms` | not required | Check SMS format. | 3GPP TS 27.005 |
 | `sms-storage` | `AT+CPMS?` | `sms` | not required | Check SMS storage selection. | 3GPP TS 27.005 |
@@ -247,6 +248,74 @@ not assume the current TUI or PTY session remains usable.
 The SORACOM example file contains SORACOM-specific APN setup. Carrier APN values
 and default SORACOM authentication templates belong in file presets, not in
 vendor-neutral product presets.
+
+### DNS and Clock Checks
+
+Use `atctl preset run modem-clock` to read the modem clock. To compare it with
+the last time synchronized through the network (`network-time-quectel`,
+`AT+QLTS`) or a fresh NTP reply, load the examples from the repository root.
+In the TUI, select a row and press `d` to inspect the full operation.
+
+```sh
+atctl tui --preset-dir examples/presets --sequence-dir examples/sequences
+```
+
+Each entry below in [Quectel commands](../examples/presets/quectel.toml)
+sends one command. Review the command and type `unknown` at the interactive
+prompt to proceed, even for queries. The [same review](SAFETY.md#direct-send-policy)
+applies to the final AT line in `send`, `preset run`, the TUI and the PTY bridge.
+
+| Preset | AT command | What to look for |
+|---|---|---|
+| `dns-cache-quectel` | `AT+QICFG="dns/cache"` | `+QICFG: "dns/cache",0` means caching is disabled. `+QICFG: "dns/cache",1` means it is enabled. |
+| `dns-servers-cid1-quectel` | `AT+QIDNSCFG=1` | `+QIDNSCFG: 1,<primary>,<secondary>` shows the configured servers for context 1. |
+| `set-dns-cloudflare-google-cid1-quectel` | `AT+QIDNSCFG=1,"1.1.1.1","8.8.8.8"` | Changes context 1 to [Cloudflare](https://developers.cloudflare.com/1.1.1.1/ip-addresses/) first and [Google](https://developers.google.com/speed/public-dns/docs/using) second. Read the pair back after `OK`. |
+| `tcpip-last-error-quectel` | `AT+QIGETERROR` | After a TCP/IP command returns `ERROR`, read `+QIGETERROR: <code>,<description>` before any other TCP/IP command. |
+
+#### Check the DNS cache setting
+
+```sh
+atctl preset run dns-cache-quectel --preset-file examples/presets/quectel.toml
+```
+
+The preset omits the optional value to read the setting without changing it
+or sending a DNS request. The response cannot tell you whether a particular
+lookup used the cache. See [Quectel TCP/IP §2.3.18](https://forumschinese.quectel.com/uploads/short-url/2IJl5QD3BXtuTD55axw0HYYEfkL.pdf#page=37)
+and the [DNS cache values](https://forumschinese.quectel.com/uploads/short-url/2IJl5QD3BXtuTD55axw0HYYEfkL.pdf#page=41).
+
+#### Check or change DNS servers for context 1
+
+1. Check that context 1 is active. Look for `+QIACT: 1,1,` in the response.
+
+   ```sh
+   atctl preset run pdp-contexts-quectel --preset-file examples/presets/quectel.toml
+   ```
+
+2. On active context 1, read the settings and record both addresses. Neither
+   query activates a context.
+
+   ```sh
+   atctl preset run dns-servers-cid1-quectel --preset-file examples/presets/quectel.toml
+   ```
+
+3. If you intend to change DNS, preview the exact command without sending it.
+
+   ```sh
+   atctl preset show set-dns-cloudflare-google-cid1-quectel --preset-file examples/presets/quectel.toml
+   ```
+
+**Changing DNS is optional.** An explicit modem setting can override
+[SORACOM custom DNS](https://users.soracom.io/ja-jp/docs/air/configure-custom-dns/).
+To apply the example to active context 1, replace `show` with `run` in the last
+command and review the addresses before confirming. Repeat step 2 to verify.
+To restore a recorded pair, use **Edit selected** on the setting preset in the
+TUI, replace both addresses with the saved values, confirm and read them back.
+Check the current settings again after a restart. The reference does not
+specify their persistence. See [Quectel TCP/IP §2.3.16](https://forumschinese.quectel.com/uploads/short-url/2IJl5QD3BXtuTD55axw0HYYEfkL.pdf#page=33).
+
+To resolve a hostname or contact a time server, use the
+[DNS and NTP Sequences](#dns-and-ntp-sequences). A DNS server readback shows which
+servers are configured. It cannot identify which server answered a lookup.
 
 ## Sequence Workflows
 
@@ -609,12 +678,25 @@ standard `AT+CGACT?` / `AT+CGDCONT?` results. Socket connect ID uses an editable
 default and a hint to the Quectel socket-state command. Read length also has an
 editable default.
 
-The SORACOM example file demonstrates provider-specific network reachability
-and TCP entry point checks using Quectel TCP/IP AT commands as the modem
-backend. It is separate from the generic Quectel example because endpoint,
-port, SORACOM service behavior, and remote evidence rules are SORACOM-specific.
+The SORACOM example file uses Quectel TCP/IP commands for provider-specific
+ping, DNS, NTP and TCP checks. The targets and expected results depend on
+the SORACOM service.
 
-Current SORACOM example targets:
+### DNS and NTP Sequences
+
+These examples check `AT+QIACT?` and activate the selected PDP context only
+when needed. Match the context to the one you inspected (default `1`).
+The initial `OK` accepts the request. Wait for the result notification.
+
+| Operation | [Quectel Sequences](../examples/sequences/quectel.toml) | [SORACOM Sequences](../examples/sequences/soracom.toml) | Result |
+|---|---|---|---|
+| DNS | `quectel-dns-check` takes a hostname. | `soracom-dns-check` resolves `ntp.soracom.io`. | `AT+QIDNSGIP` uses the configured servers. Look for a `dnsgip` result code of 0 and an address notification. |
+| NTP | `quectel-ntp-check` takes a host and port (default `123`). | `soracom-ntp-check` queries [`100.127.0.123:123`](https://users.soracom.io/ja-jp/docs/air/endpoints/) directly. | `AT+QNTP` returns `+QNTP: 0,"<time>"` on success. Both examples pass `autosettime=0` to leave the modem clock unchanged. |
+
+For local checks, see [DNS and clock checks](#dns-and-clock-checks). For an
+immediate TCP/IP `ERROR`, see [Quectel TCP/IP errors](TROUBLESHOOTING.md#quectel-tcpip-errors).
+
+### SORACOM Ping and TCP Targets
 
 - SORACOM Ping Response Service: `pong.soracom.io`, used to check SORACOM
   network reachability. This verifies ping replies only and is not TCP,

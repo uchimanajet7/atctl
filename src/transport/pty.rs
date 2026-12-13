@@ -1138,6 +1138,51 @@ mod tests {
     }
 
     #[test]
+    fn bridge_sends_clock_read_but_waits_for_approval_of_quectel_diagnostics() {
+        for command in [
+            r#"AT+QICFG="dns/cache""#,
+            "AT+QIDNSCFG=1",
+            r#"AT+QIDNSCFG=1,"1.1.1.1","8.8.8.8""#,
+            "AT+QIGETERROR",
+        ] {
+            let mut state = BridgeCommandState::default();
+            let mut transport =
+                MockTransport::with_responses([b"\r\nOK\r\n".to_vec(), b"\r\nERROR\r\n".to_vec()]);
+            let mut output = Vec::new();
+            for line in ["AT+CCLK?", command] {
+                handle_bridge_line(
+                    &mut state,
+                    &mut transport,
+                    &mut output,
+                    line.to_owned(),
+                    Duration::from_secs(30),
+                    None,
+                )
+                .unwrap();
+            }
+            assert_eq!(transport.written_commands(), ["AT+CCLK?\r"]);
+            let prompt = std::str::from_utf8(&output).unwrap();
+            assert!(prompt.contains("Type `unknown`"));
+
+            output.clear();
+            handle_bridge_line(
+                &mut state,
+                &mut transport,
+                &mut output,
+                "unknown".to_owned(),
+                Duration::from_secs(30),
+                None,
+            )
+            .unwrap();
+            assert_eq!(
+                transport.written_commands(),
+                ["AT+CCLK?\r".to_owned(), format!("{command}\r")]
+            );
+            assert_eq!(output, b"\r\nERROR\r\n");
+        }
+    }
+
+    #[test]
     fn unknown_confirmation_names_uncertainty_before_unknown_token() {
         let mut state = BridgeCommandState::default();
         let mut transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());

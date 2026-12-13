@@ -4,6 +4,22 @@ Notable changes to `atctl` are documented here for users and source builders.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 
+## Unreleased
+
+### Added
+
+- Read the modem's real-time clock with the built-in `modem-clock` preset.
+- Check whether DNS caching is enabled with [`dns-cache-quectel`](docs/PRESETS.md#check-the-dns-cache-setting)
+  in `examples/presets/quectel.toml`.
+- Load `examples/presets/quectel.toml` to inspect DNS servers for PDP context 1,
+  explicitly set a Cloudflare/Google pair, or read the last TCP/IP error.
+  See [DNS and clock checks](docs/PRESETS.md#dns-and-clock-checks) before changing DNS.
+
+### Changed
+
+- **Breaking:** `AT+CCLK?` is now a known read and needs no confirmation.
+  Scripts passing `--allow-unknown` for this query must remove that flag.
+
 ## 0.3.1 - 2026-12-13
 
 ### Changed

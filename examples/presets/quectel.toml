@@ -92,6 +92,30 @@ name = "pdp-contexts-quectel"
 command = "AT+QIACT?"
 categories = ["pdp", "data", "network"]
 
+# Omit the value to read the DNS cache setting (0 disabled, 1 enabled).
+[[presets]]
+name = "dns-cache-quectel"
+command = 'AT+QICFG="dns/cache"'
+categories = ["network", "diagnostics"]
+
+# Check that context 1 is active and record both DNS addresses before changing them.
+[[presets]]
+name = "dns-servers-cid1-quectel"
+command = "AT+QIDNSCFG=1"
+categories = ["pdp", "network", "diagnostics"]
+
+# Explicit configuration example. Read back the pair with dns-servers-cid1-quectel.
+[[presets]]
+name = "set-dns-cloudflare-google-cid1-quectel"
+command = 'AT+QIDNSCFG=1,"1.1.1.1","8.8.8.8"'
+categories = ["pdp", "network"]
+
+# Run immediately after a TCP/IP command returns ERROR (Quectel TCP/IP §2.3.20).
+[[presets]]
+name = "tcpip-last-error-quectel"
+command = "AT+QIGETERROR"
+categories = ["data", "network", "diagnostics"]
+
 [[presets]]
 name = "socket-state-quectel"
 command = "AT+QISTATE"

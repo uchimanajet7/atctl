@@ -1,5 +1,5 @@
 title = "Quectel Sequences"
-description = "Quectel-specific TCP/IP ping and data-send checks."
+description = "Quectel TCP/IP checks for ping, NTP, DNS, and TCP data transfer."
 
 [[sequences]]
 name = "quectel-tcp-send-check"
@@ -217,3 +217,113 @@ expect_urc = "+QPING:"
 require_ping_success = true
 timeout_secs = 90
 evidence = "AT+QPING checks IP reachability through the selected Quectel PDP context; received replies are not TCP or application receipt proof."
+
+[[sequences]]
+name = "quectel-ntp-check"
+summary = "Read the time from an NTP server without changing the modem clock."
+categories = ["data", "network", "diagnostics"]
+timeout_secs = 275
+before_running = [
+  "Choose the PDP context to use for the NTP request.",
+  "atctl checks AT+QIACT? and activates the selected context only if it is inactive."
+]
+success_notes = [
+  "The NTP server returned a time. The modem clock was left unchanged."
+]
+
+[[sequences.params]]
+name = "context_id"
+label = "PDP context ID"
+required = true
+sensitive = false
+default = "1"
+source = "modem"
+candidate = "pdp-context"
+hint = "Confirm the PDP context with AT+CGACT? or AT+CGDCONT? before sending."
+
+[[sequences.params]]
+name = "host"
+label = "Host"
+required = true
+sensitive = false
+source = "user"
+hint = "Enter the NTP server's hostname or IP address."
+
+[[sequences.params]]
+name = "port"
+label = "Port"
+required = true
+sensitive = false
+default = "123"
+source = "default"
+hint = "Use 123 unless the NTP server listens on another port."
+
+[[sequences.review]]
+label = "Destination"
+value = "{{host}}:{{port}}"
+
+[[sequences.steps]]
+id = "activate-context"
+label = "Ensure PDP context active"
+ensure_pdp_context_active = "{{context_id}}"
+timeout_secs = 150
+evidence = "AT+QIACT? checks Quectel TCP/IP PDP context state; AT+QIACT=<contextID> is only sent when the selected context is not active."
+
+[[sequences.steps]]
+id = "query-ntp"
+label = "Read NTP time"
+send = "AT+QNTP={{context_id}},\"{{host}}\",{{port}},0"
+expect_urc = "+QNTP: 0,\""
+timeout_secs = 125
+evidence = "The initial OK accepts the request. A +QNTP result code of 0 with a timestamp indicates success."
+
+[[sequences]]
+name = "quectel-dns-check"
+summary = "Resolve a hostname using the DNS server configured for the selected PDP context."
+categories = ["data", "network", "diagnostics"]
+timeout_secs = 210
+before_running = [
+  "Enter the hostname to resolve. The DNS server settings stay unchanged.",
+  "atctl checks AT+QIACT? and activates the selected context only if it is inactive."
+]
+success_notes = [
+  "DNS returned an address for the requested hostname."
+]
+
+[[sequences.params]]
+name = "context_id"
+label = "PDP context ID"
+required = true
+sensitive = false
+default = "1"
+source = "modem"
+candidate = "pdp-context"
+hint = "Confirm the PDP context with AT+CGACT? or AT+CGDCONT? before sending."
+
+[[sequences.params]]
+name = "host"
+label = "Host"
+required = true
+sensitive = false
+source = "user"
+hint = "Enter the hostname to resolve."
+
+[[sequences.review]]
+label = "Hostname to resolve"
+value = "{{host}}"
+
+[[sequences.steps]]
+id = "activate-context"
+label = "Ensure PDP context active"
+ensure_pdp_context_active = "{{context_id}}"
+timeout_secs = 150
+evidence = "AT+QIACT? checks Quectel TCP/IP PDP context state; AT+QIACT=<contextID> is only sent when the selected context is not active."
+
+[[sequences.steps]]
+id = "resolve-host"
+label = "Resolve hostname"
+send = "AT+QIDNSGIP={{context_id}},\"{{host}}\""
+expect = "+QIURC: \"dnsgip\",0,"
+expect_urc = "+QIURC: \"dnsgip\",\""
+timeout_secs = 60
+evidence = "DNS resolution requires both a successful dnsgip result and an address notification."

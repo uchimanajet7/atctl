@@ -345,6 +345,36 @@ mod tests {
                     .effects
                     .contains(&Effect::ChangePersistentState)
         }));
+        for (name, command, categories) in [
+            (
+                "dns-cache-quectel",
+                r#"AT+QICFG="dns/cache""#,
+                &["network", "diagnostics"][..],
+            ),
+            (
+                "dns-servers-cid1-quectel",
+                "AT+QIDNSCFG=1",
+                &["pdp", "network", "diagnostics"][..],
+            ),
+            (
+                "set-dns-cloudflare-google-cid1-quectel",
+                r#"AT+QIDNSCFG=1,"1.1.1.1","8.8.8.8""#,
+                &["pdp", "network"][..],
+            ),
+            (
+                "tcpip-last-error-quectel",
+                "AT+QIGETERROR",
+                &["data", "network", "diagnostics"][..],
+            ),
+        ] {
+            let preset = presets.iter().find(|p| p.name == name).expect(name);
+            assert_eq!(preset.origin.label(), "Quectel commands");
+            assert_eq!(preset.command, command, "{name}");
+            assert_eq!(preset.categories, categories, "{name}");
+            assert_eq!(preset.review.assessment, Assessment::Unknown, "{name}");
+            assert!(preset.review.requires_confirmation(), "{name}");
+            assert_eq!(preset.review.confirmation_token(), "unknown", "{name}");
+        }
         assert!(presets.iter().any(|preset| {
             preset.name == "set-soracom-apn-cid1"
                 && preset.origin.label() == "SORACOM commands"

@@ -1535,6 +1535,64 @@ fn built_in_source_metadata_is_not_searchable_or_disclosed() {
 }
 
 #[test]
+fn clock_and_quectel_presets_show_their_source_and_confirmation_with_sequences_loaded() {
+    let presets = load_tui_presets(&PresetFileLocationOptions {
+        preset_dirs: vec!["examples/presets".into()],
+        ..Default::default()
+    })
+    .unwrap();
+    let sequences = load_tui_sequences(&SequenceFileLocationOptions {
+        sequence_dirs: vec!["examples/sequences".into()],
+        ..Default::default()
+    })
+    .unwrap();
+    let mut state = TuiState::new_with_all_usb(
+        executable_items(presets, sequences),
+        vec![test_usb_device(1, 3, "Onyx A")],
+        Vec::new(),
+        Vec::new(),
+        TuiTheme::no_color(),
+    );
+    state.focus = Pane::Commands;
+    state.search_query = "dns".to_owned();
+    let dns = buffer_rows(&rendered_commands_buffer(&state, 128, 22)).join("\n");
+    assert!(dns.contains("Quectel commands"));
+    assert!(dns.contains("dns-cache-quectel"));
+    assert!(dns.contains("quectel-dns-check"));
+    assert!(dns.contains("soracom-dns-check"));
+
+    for name in [
+        "dns-cache-quectel",
+        "dns-servers-cid1-quectel",
+        "set-dns-cloudflare-google-cid1-quectel",
+        "tcpip-last-error-quectel",
+        "modem-clock",
+    ] {
+        state.search_query = name.to_owned();
+        let rows = buffer_rows(&rendered_commands_buffer(&state, 128, 8));
+        let selected = format!("> {name} ");
+        let row = rows
+            .iter()
+            .find(|line| line.contains(&selected))
+            .expect(name);
+        let command = state.selected_command().unwrap().command_text().unwrap();
+        assert!(row.contains(command), "{row}");
+        let clock = name == "modem-clock";
+        assert_eq!(row.contains("[confirm]"), !clock, "{name}");
+        let file_group = rows.iter().any(|line| line.contains("Quectel commands"));
+        assert_eq!(file_group, !clock, "{name}");
+        handle_key_code(&mut state, KeyCode::Enter);
+        assert_eq!(state.pending_execution.is_some(), clock, "{name}");
+        if !clock {
+            let confirmation = state.confirmation.as_ref().unwrap();
+            assert_eq!(confirmation.preset.name, name);
+            assert_eq!(confirmation.preset.review.confirmation_token(), "unknown");
+            handle_key_code(&mut state, KeyCode::Esc);
+        }
+    }
+}
+
+#[test]
 fn repository_managed_sequence_source_is_searchable_and_disclosed() {
     let sequence = crate::sequences::loader::parse_sequences(include_str!(
         "../../examples/sequences/soracom.toml"

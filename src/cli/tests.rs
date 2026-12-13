@@ -1234,6 +1234,9 @@ fn default_preset_locations_load_only_product_presets() {
         .collect::<Vec<_>>();
 
     assert!(names.contains(&"modem-response"));
+    let clock = find_preset(&presets, "modem-clock").unwrap();
+    assert_eq!(clock.command, "AT+CCLK?");
+    assert_eq!(clock.categories, ["modem", "diagnostics"]);
     assert!(!names.contains(&"file-modem-response"));
     assert!(!names.contains(&"dir-signal"));
 }
@@ -1531,6 +1534,66 @@ const AUTHORIZATION_CASES: [(&str, bool, bool, Option<&str>); 6] = [
     ("AT+VENDOR?", false, false, Some("unknown")),
     ("AT+VENDOR?", true, true, None),
 ];
+
+#[test]
+fn clock_and_quectel_diagnostics_match_direct_send_authorization() {
+    let presets = load_presets(&PresetFileLocationOptions {
+        preset_dirs: vec!["examples/presets".into()],
+        ..Default::default()
+    })
+    .unwrap();
+    for (name, reply, needs_confirmation) in [
+        ("modem-clock", "+CCLK: \"26/12/13,12:00:00+36\"\r\n", false),
+        ("dns-cache-quectel", "+QICFG: \"dns/cache\",0\r\n", true),
+        ("dns-cache-quectel", "+QICFG: \"dns/cache\",1\r\n", true),
+        (
+            "dns-servers-cid1-quectel",
+            "+QIDNSCFG: 1,\"1.1.1.1\",\"8.8.8.8\"\r\n",
+            true,
+        ),
+        ("set-dns-cloudflare-google-cid1-quectel", "", true),
+        (
+            "tcpip-last-error-quectel",
+            "+QIGETERROR: 565,dns failed\r\n",
+            true,
+        ),
+    ] {
+        let preset = find_preset(&presets, name).unwrap();
+        let args = send_args_from_preset(preset, &preset_run_args(name));
+        let [mut direct, mut named] = std::array::from_fn(|_| TestConfirmationPrompt {
+            allow: true,
+            ..Default::default()
+        });
+        let response = format!("\r\n{reply}OK\r\n");
+        let transport = || MockTransport::with_response(response.as_bytes().to_vec());
+        let send = execute_send_with_confirmation(&args, transport(), &mut direct);
+        let run = execute_command_with_confirmation(
+            &args,
+            transport(),
+            &mut named,
+            preset.review.clone(),
+            ExecutionSurface::Cli,
+            OperationIdentity::preset(preset),
+        );
+        for (result, prompt) in [(send, direct), (run, named)] {
+            let execution = result.unwrap();
+            assert_eq!(execution.review, preset.review);
+            assert!(send_status_result(&execution, false).is_ok());
+            assert_eq!(format_send_output(&execution, false).unwrap(), response);
+            let json: serde_json::Value =
+                serde_json::from_str(&format_send_output(&execution, true).unwrap()).unwrap();
+            assert_eq!(json["response"], response);
+            assert_eq!(
+                json["execution_review"]["confirmation_required"],
+                needs_confirmation
+            );
+            assert_eq!(prompt.calls, usize::from(needs_confirmation));
+            if needs_confirmation {
+                assert!(prompt.output.ends_with("Type `unknown` to continue: "));
+            }
+        }
+    }
+}
 
 #[test]
 fn file_preset_review_and_source_appear_only_at_interactive_confirmation() {

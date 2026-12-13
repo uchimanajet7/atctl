@@ -449,6 +449,19 @@ with Quectel TCP/IP AT commands as the modem backend. They are loaded
 explicitly and remain repository-managed examples rather than product-provided
 standard Sequences.
 
+For a DNS or time check, start with the
+[configured servers and modem clock](PRESETS.md#dns-and-clock-checks).
+Use the [DNS and NTP Sequences](PRESETS.md#dns-and-ntp-sequences) when you
+want to send a request. For example, `soracom-dns-check` resolves the name
+`ntp.soracom.io`, while `soracom-ntp-check` contacts the NTP server by IP.
+An IP address supplied as the lookup input can be returned unchanged. Use a
+hostname to check name resolution.
+
+If you keep seeing the same address, use
+[`dns-cache-quectel`](PRESETS.md#check-the-dns-cache-setting) to see whether
+the modem has DNS caching enabled. The setting alone cannot tell you whether
+the modem sent a new DNS request for that lookup.
+
 The TCP examples prefill routine modem plumbing values where an editable
 default is useful: PDP context ID defaults to `1`, socket connect ID defaults to
 `0`, and read length defaults to `1500`. These repository-managed add-on
@@ -532,6 +545,25 @@ atctl preset run enable-verbose-errors
 
 This sends `AT+CMEE=2`. It is useful for troubleshooting, but it changes error
 reporting behavior and requires confirmation before USB access.
+
+### Quectel TCP/IP Errors
+
+If a Quectel TCP/IP command returns `ERROR`, run this check **before any other
+TCP/IP command**. Review `AT+QIGETERROR` and enter `unknown` to proceed.
+
+```sh
+atctl preset run tcpip-last-error-quectel --preset-file examples/presets/quectel.toml
+```
+
+Read the code and description on the `+QIGETERROR:` line. Examples include
+`552` (invalid parameters), `561` (PDP activation failed), `564` (DNS busy)
+and `565` (DNS failed). This reports only the preceding TCP/IP command.
+If a Sequence already issued a cleanup command, the code can describe that
+command. For an accepted DNS or NTP request, check the later `dnsgip` or
+`+QNTP` notification in the transcript. An `AT+QOPS` scan returning only
+`OK` is outside this diagnostic's scope.
+See [Quectel TCP/IP §2.3.20](https://forumschinese.quectel.com/uploads/short-url/2IJl5QD3BXtuTD55axw0HYYEfkL.pdf#page=43)
+and [Table 3](https://forumschinese.quectel.com/uploads/short-url/2IJl5QD3BXtuTD55axw0HYYEfkL.pdf#page=55).
 
 ## Modem Functionality Changes
 

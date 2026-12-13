@@ -604,6 +604,7 @@ fn is_known_observation(command: &str) -> bool {
             | "AT+CPIN=?"
             | "AT+CPAS"
             | "AT+CPAS=?"
+            | "AT+CCLK?"
             | "AT+WS46?"
             | "AT+WS46=?"
             | "AT+COPS?"
@@ -751,6 +752,25 @@ mod tests {
         assert!(!review.confirmation_required);
         assert_eq!(review.confirmation_token(), "run");
         assert_eq!(review.confirmation_flow_tag(), None);
+    }
+
+    #[test]
+    fn only_the_clock_read_is_a_known_observation() {
+        let read = review_direct_command("AT+CCLK?");
+        assert_eq!(read.assessment, Assessment::Known);
+        assert_eq!(read.effects, vec![Effect::ObserveData]);
+        assert!(!read.requires_confirmation());
+        assert!(matches!(
+            authorize_execution(&read, true, true),
+            Err(AtctlError::AllowUnknownNotApplicable)
+        ));
+
+        for command in ["AT+CCLK=?", r#"AT+CCLK="26/12/13,12:00:00+36""#] {
+            let review = review_direct_command(command);
+            assert_eq!(review.assessment, Assessment::Unknown, "{command}");
+            assert!(review.requires_confirmation(), "{command}");
+            assert_eq!(review.confirmation_token(), "unknown");
+        }
     }
 
     #[test]

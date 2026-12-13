@@ -108,7 +108,7 @@ Sequence定義は、実行前に確認してください。
 
 - [インストール](docs/INSTALL.md) — インストール、更新、削除、初回確認
 - [プリセットとSequenceのリファレンス](docs/PRESETS.md) — 利用方法、一覧、
-  TOML、リポジトリ内の例
+  TOML、[DNSサーバー・DNSキャッシュ・時刻の確認](docs/PRESETS.md#dns-and-clock-checks)などのリポジトリ内の例
 - [安全ガイド](docs/SAFETY.md) — 利用者向け注意事項と機微データの扱い
 - [トラブルシューティング](docs/TROUBLESHOOTING.md) — 診断、復旧、ログ、
   Response export

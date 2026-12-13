@@ -104,7 +104,7 @@ input assistance, execution review, and workflow details.
 
 - [Installation](docs/INSTALL.md) — install, update, remove, and first-run checks
 - [Presets and Sequences reference](docs/PRESETS.md) — usage, inventory, TOML,
-  and repository examples
+  and repository examples including [DNS server, DNS cache and clock checks](docs/PRESETS.md#dns-and-clock-checks)
 - [Safety guide](docs/SAFETY.md) — operator precautions and sensitive-data care
 - [Troubleshooting](docs/TROUBLESHOOTING.md) — diagnosis, recovery, logs, and
   Response export

@@ -1,5 +1,5 @@
 title = "SORACOM Sequences"
-description = "SORACOM-specific network reachability and TCP endpoint checks using Quectel TCP/IP AT commands."
+description = "SORACOM ping, NTP, DNS, and TCP endpoint checks using Quectel TCP/IP AT commands."
 
 [[sequences]]
 name = "soracom-ping-check"
@@ -194,3 +194,88 @@ label = "Close TCP socket"
 send = "AT+QICLOSE={{connect_id}}"
 expect = "OK"
 timeout_secs = 10
+
+[[sequences]]
+name = "soracom-ntp-check"
+summary = "Read the time from SORACOM's NTP server without changing the modem clock."
+categories = ["data", "network", "diagnostics"]
+timeout_secs = 275
+before_running = [
+  "Use a SORACOM PDP context. The NTP request goes directly to 100.127.0.123 without a DNS lookup.",
+  "atctl checks AT+QIACT? and activates the selected context only if it is inactive."
+]
+success_notes = [
+  "The NTP server returned a time. The modem clock was left unchanged."
+]
+
+[[sequences.params]]
+name = "context_id"
+label = "PDP context ID"
+required = true
+sensitive = false
+default = "1"
+source = "modem"
+candidate = "pdp-context"
+hint = "Confirm the PDP context with AT+CGACT? or AT+CGDCONT? before sending."
+
+[[sequences.review]]
+label = "Destination"
+value = "100.127.0.123:123"
+
+[[sequences.steps]]
+id = "activate-context"
+label = "Ensure PDP context active"
+ensure_pdp_context_active = "{{context_id}}"
+timeout_secs = 150
+evidence = "AT+QIACT? checks Quectel TCP/IP PDP context state; AT+QIACT=<contextID> is only sent when the selected context is not active."
+
+[[sequences.steps]]
+id = "query-ntp"
+label = "Read NTP time"
+send = "AT+QNTP={{context_id}},\"100.127.0.123\",123,0"
+expect_urc = "+QNTP: 0,\""
+timeout_secs = 125
+evidence = "The initial OK accepts the request. A +QNTP result code of 0 with a timestamp indicates success."
+
+[[sequences]]
+name = "soracom-dns-check"
+summary = "Resolve ntp.soracom.io using the DNS server configured for the selected PDP context."
+categories = ["data", "network", "diagnostics"]
+timeout_secs = 210
+before_running = [
+  "Use a SORACOM PDP context. This lookup leaves the DNS server settings unchanged.",
+  "atctl checks AT+QIACT? and activates the selected context only if it is inactive."
+]
+success_notes = [
+  "DNS returned an address for ntp.soracom.io. No NTP request was sent."
+]
+
+[[sequences.params]]
+name = "context_id"
+label = "PDP context ID"
+required = true
+sensitive = false
+default = "1"
+source = "modem"
+candidate = "pdp-context"
+hint = "Confirm the PDP context with AT+CGACT? or AT+CGDCONT? before sending."
+
+[[sequences.review]]
+label = "Hostname to resolve"
+value = "ntp.soracom.io"
+
+[[sequences.steps]]
+id = "activate-context"
+label = "Ensure PDP context active"
+ensure_pdp_context_active = "{{context_id}}"
+timeout_secs = 150
+evidence = "AT+QIACT? checks Quectel TCP/IP PDP context state; AT+QIACT=<contextID> is only sent when the selected context is not active."
+
+[[sequences.steps]]
+id = "resolve-host"
+label = "Resolve hostname"
+send = "AT+QIDNSGIP={{context_id}},\"ntp.soracom.io\""
+expect = "+QIURC: \"dnsgip\",0,"
+expect_urc = "+QIURC: \"dnsgip\",\""
+timeout_secs = 60
+evidence = "DNS resolution requires both a successful dnsgip result and an address notification."

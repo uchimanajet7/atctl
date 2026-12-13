@@ -3427,6 +3427,7 @@ extended-error-report: AT+CEER [confirmation not required]
 error-reporting-status: AT+CMEE? [confirmation not required]
 enable-verbose-errors: AT+CMEE=2 [confirmation required]
 modem-activity-status: AT+CPAS [confirmation not required]
+modem-clock: AT+CCLK? [confirmation not required]
 ```
 
 `AT+CEER` is a standard diagnostic command for reading the extended report for
@@ -3438,6 +3439,11 @@ verbose `+CME ERROR` reporting and therefore changes command-session behavior;
 it MUST remain a confirmation-required runtime-state change before USB access.
 `AT+CPAS` reads the modem activity status, including ready, unavailable,
 unknown, and asleep states.
+`modem-clock` MUST use the `modem` and `diagnostics` categories. Only the
+normalized `AT+CCLK?` read form (3GPP TS 27.007 §8.15) is a known clock
+observation under REQ-REVIEW-005. It reads the modem's real-time clock without
+contacting a time server. Other `+CCLK` forms, including clock writes, MUST
+retain the unknown-operation review under REQ-REVIEW-007.
 
 SMS readiness:
 
@@ -3502,6 +3508,24 @@ Quectel file preset requirements:
 - MUST include Quectel-specific diagnostic commands adopted for the Quectel
   preset set: `AT+QINISTAT`, `AT+QPINC?`, `AT+QSPN`, `AT+QLTS`, and
   `AT+QMBNCFG="List"`.
+- MUST include the following single-command presets from the Quectel TCP/IP
+  Application Note §§2.3.16, 2.3.18 and 2.3.20.
+  - `dns-cache-quectel` reads the DNS cache setting with
+    `AT+QICFG="dns/cache"` (`network`, `diagnostics`). The preset MUST omit
+    the optional value. In `+QICFG: "dns/cache",<dns_cache>`, `0` means
+    disabled and `1` means enabled. The setting alone cannot establish
+    whether a particular lookup used the cache.
+  - `dns-servers-cid1-quectel` reads the DNS servers for PDP context 1 with
+    `AT+QIDNSCFG=1` (`pdp`, `network`, `diagnostics`).
+  - `set-dns-cloudflare-google-cid1-quectel` sets the primary and secondary
+    servers on active context 1 with `AT+QIDNSCFG=1,"1.1.1.1","8.8.8.8"`
+    (`pdp`, `network`). These addresses are an explicit example only.
+  - `tcpip-last-error-quectel` reads the preceding TCP/IP command's result
+    with `AT+QIGETERROR` (`data`, `network`, `diagnostics`).
+- These Quectel operations MUST retain the unknown-operation review
+  under REQ-REVIEW-007 and REQ-REVIEW-016. Each MUST send only its own
+  command after authorization, without implicit PDP activation, a lookup
+  or a follow-up request.
 - MUST include Quectel-specific network scan mode diagnostics adopted for the
   Quectel preset set: `AT+QCFG="nwscanmode"` and the recovery preset
   `AT+QCFG="nwscanmode",0,1`.
@@ -3788,6 +3812,16 @@ accepts the command with `OK` and returns ping result lines afterwards, a ping
 step that declares `require_ping_success = true` MUST use
 `expect_urc = "+QPING:"` or an equivalent `+QPING:` wait marker. It MUST NOT use
 only `expect = "OK"` as the step completion condition.
+
+The Quectel and SORACOM DNS and NTP examples use the selected Quectel PDP
+context. They check activation first and activate only an inactive context.
+Both DNS checks use `AT+QIDNSGIP` with a hostname and leave the configured
+resolvers unchanged. They require a successful `dnsgip` result and an address
+notification. Both NTP checks use `AT+QNTP` with `autosettime=0` and wait for
+a successful `+QNTP` time notification. They leave the modem clock unchanged.
+The SORACOM examples resolve `ntp.soracom.io` or query `100.127.0.123:123`,
+respectively. The [preset reference](PRESETS.md#dns-and-clock-checks)
+distinguishes these network requests from the single-command checks.
 
 The SORACOM example Sequence file SHOULD include a provider-specific SORACOM
 network reachability check and a provider-specific Unified Endpoint TCP example
