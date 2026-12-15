@@ -374,8 +374,10 @@ by consumers. The whitelist is limited to:
 - `CHANGELOG.md`
 - `LICENSE`
 
-The repository-managed examples are included because current source and tests
-load them directly. Repository documentation under `docs/**` remains source
+The Rust source and tests load the repository's preset and Sequence files
+directly. The [LTE comparison example](../examples/compare-lte-signals-by-carrier/README.md)
+uses those definitions from the source checkout and stays outside the Cargo
+source package. Repository documentation under `docs/**` remains source
 repository documentation and is not included in the Cargo source package only
 because `README.md` links to it. README links to repository documentation should
 remain repository-relative so they work on GitHub and in a source checkout.

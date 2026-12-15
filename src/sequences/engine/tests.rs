@@ -494,6 +494,159 @@ fn quectel_sequence_fails_when_tcp_ack_remains_incomplete() {
     assert!(execution.raw_transcript.contains("> AT+QICLOSE=0"));
 }
 
+fn delayed_check(vendor: &str, method: &str, chunks: Vec<Vec<u8>>) -> Result<SequenceExecution> {
+    let source = match vendor {
+        "soracom" => include_str!("../../../examples/sequences/soracom.toml"),
+        "quectel" => include_str!("../../../examples/sequences/quectel.toml"),
+        _ => unreachable!(),
+    };
+    let mut sequence = crate::sequences::loader::parse_sequences(source)
+        .unwrap()
+        .into_iter()
+        .find(|s| s.name == format!("{vendor}-{method}-check"))
+        .unwrap();
+    // A following command must see only its own result.
+    let mut finish = internal_command_step("scan".into(), "Scan", "OK");
+    finish.send = Some("AT+QOPS".into());
+    sequence.steps.push(finish);
+    let params = if vendor == "quectel" {
+        vec![SequenceParamValue {
+            name: "host".into(),
+            value: "example.org".into(),
+        }]
+    } else {
+        vec![]
+    };
+    let replies = [b"\r\n+QIACT: 1,1,1,\"10.0.0.1\"\r\nOK\r\n".to_vec()]
+        .into_iter()
+        .chain(chunks)
+        .chain([b"AT+QOPS\r\nOK\r\n".to_vec()]);
+    execute_sequence(
+        &sequence,
+        &params,
+        MockTransport::with_responses(replies),
+        Duration::from_secs(30),
+        true,
+        None,
+    )
+}
+
+#[test]
+fn result_sets_consume_every_usb_fragment_before_the_following_step() {
+    for (method, result, last) in [
+        (
+            "ping",
+            "OK\r\n+QPING: 0,\"100.127.100.127\",32,266,255\r\n+QPING: 569\r\n+QPING: 0,4,3,1,246,266,252\r\n",
+            "0,4,3,1,246,266,252",
+        ),
+        (
+            "ntp",
+            "OK\r\n+QNTP: 0,\"2026/12/13,06:56:58+36\"\r\n",
+            "06:56:58+36\"",
+        ),
+        (
+            "dns",
+            "OK\r\n+QIURC: \"dnsgip\",0,2,235\r\n+QIURC: \"dnsgip\",\"100.127.0.123\"\r\n+QIURC: \"pdpdeact\",1\r\n+QIURC: \"dnsgip\",\"2001:db8::2\"\r\n",
+            "2001:db8::2",
+        ),
+    ] {
+        for vendor in ["quectel", "soracom"] {
+            let execution =
+                delayed_check(vendor, method, result.bytes().map(|b| vec![b]).collect()).unwrap();
+            assert_eq!(
+                execution.status,
+                AtStatus::Ok,
+                "{vendor} {method} {}",
+                execution.raw_transcript
+            );
+            for text in [&execution.raw_transcript, &execution.masked_transcript] {
+                let (before, after) = text.split_once("Step 3/3").unwrap();
+                assert!(before.contains(last), "{before}");
+                assert!(!after.contains(last));
+                assert!(after.contains("Modem response:\nAT+QOPS\nOK"), "{after}");
+            }
+        }
+    }
+}
+
+#[test]
+fn dns_wait_marker_needs_all_address_rows_even_when_it_only_names_the_urc() {
+    let command = r#"AT+QIDNSGIP=1,"example.org""#;
+    assert!(QuectelResult::for_command(command, r#"+QIURC: "pdpdeact""#).is_none());
+    let kind = QuectelResult::for_command(command, r#"+QIURC: "dnsgip""#).unwrap();
+    let matcher = ResponseMatcher::ResultSet(kind);
+    let mut bytes = b"OK\r\n+QIURC: \"dnsgip\",0,2,0\r\n".to_vec();
+    assert!(!matcher.is_match(&bytes));
+    bytes.extend_from_slice(b"+QIURC: \"dnsgip\",\"192.0.2.1\"\r\n");
+    assert!(!matcher.is_match(&bytes));
+    bytes.extend_from_slice(b"+QIURC: \"dnsgip\",\"192.0.2.2\"\r\n");
+    assert!(matcher.is_match(&bytes));
+}
+
+#[test]
+fn partial_results_never_authorize_the_next_step() {
+    for (method, result) in [
+        ("ping", "OK\r\n+QPING: 0,\"100.127.100.127\",32,266,255\r\n"),
+        ("ntp", "OK\r\n"),
+        (
+            "dns",
+            "OK\r\n+QIURC: \"dnsgip\",0,2,235\r\n+QIURC: \"dnsgip\",\"100.127.0.123\"\r\n",
+        ),
+    ] {
+        assert!(
+            matches!(
+                delayed_check("soracom", method, vec![result.as_bytes().to_vec()]),
+                Err(AtctlError::SequenceStepTimeout { .. })
+            ),
+            "{method}"
+        );
+    }
+}
+
+#[test]
+fn malformed_or_failed_result_sets_do_not_pass_on_initial_ok() {
+    for (method, body, reason) in [
+        (
+            "ping",
+            "+QPING: 0,\"1.1.1.1\",32,30,255\r\n+QPING: 0,4,4,1,1,2,1",
+            "invalid +QPING",
+        ),
+        ("ping", "+QPING: 0,2,2,0,1,2,1", "inconsistent +QPING"),
+        ("ntp", "+QNTP: 565", "+QNTP result code 565"),
+        (
+            "ntp",
+            "+QNTP: 0,\"2026/02/30,19:59:59+36\"",
+            "invalid +QNTP",
+        ),
+        ("dns", "+QIURC: \"dnsgip\",565", "dnsgip result code 565"),
+        ("dns", "+QIURC: \"dnsgip\",0,0,0", "invalid dnsgip"),
+        (
+            "dns",
+            "+QIURC: \"dnsgip\",0,1,15\r\n+QIURC: \"dnsgip\",\"1.1.1.1\"\r\n+QIURC: \"dnsgip\",\"8.8.8.8\"",
+            "unexpected or invalid dnsgip",
+        ),
+        (
+            "dns",
+            "+QIURC: \"dnsgip\",0,1,0\r\n+QIURC: \"dnsgip\",\"bad\"",
+            "invalid dnsgip",
+        ),
+    ] {
+        let result = delayed_check(
+            "soracom",
+            method,
+            vec![format!("OK\r\n{body}\r\n").into_bytes()],
+        )
+        .unwrap();
+        assert_eq!(result.status, AtStatus::Error);
+        assert!(
+            result.masked_transcript.contains(reason),
+            "{}",
+            result.masked_transcript
+        );
+        assert!(!result.masked_transcript.contains("Step 3/3"));
+    }
+}
+
 #[test]
 fn quectel_ping_sequence_reports_received_replies() {
     let sequence = crate::sequences::loader::parse_sequences(include_str!(

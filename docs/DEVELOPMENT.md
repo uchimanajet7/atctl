@@ -79,6 +79,7 @@ src/
   paths.rs           generated-state path resolution
   response_export.rs normal Response export
 examples/
+  compare-lte-signals-by-carrier/  Onyx scripts, local viewer, samples and tests
   presets/           repository-managed file-preset examples
   sequences/         repository-managed Sequence examples
 scripts/
@@ -119,6 +120,34 @@ The normative test requirements are in
 [SPEC.md, Verification Strategy](SPEC.md#23-verification-strategy).
 Run the change-specific checks described below in addition
 to the normal Rust verification gate when the affected area requires them.
+
+### LTE Comparison Example
+
+From the repository root on macOS, run the
+[example](../examples/compare-lte-signals-by-carrier/README.md) checks with the
+local debug build, system zsh and Node.js 20 or later. Node is only used for
+tests. No modem, SIM, data connection or browser is needed.
+
+```sh
+cargo build --locked
+zsh -f examples/compare-lte-signals-by-carrier/tests/check-collection.zsh
+node examples/compare-lte-signals-by-carrier/tests/check-viewer.mjs
+```
+
+The collector check uses the built CLI for version and definition inspection
+only. It substitutes USB discovery, inspection and all execution requests.
+After each PING, NTP, DNS and TCP case, the collector check passes the resulting
+scan files and operator list directly to the viewer. The TCP cases check the
+numbered JSON payload, acknowledgement and socket close, and isolation of
+socket replies from scan records. Compare progress with the mock's recorded
+calls and the reviewed definitions. Cover changed and unchanged scan settings,
+aborted checks, missing cells, unverified replies, restart confirmation and
+cancellation, and commands present only in some Sequence branches.
+Check terminal and plain output, masking, and the absence of terminal control
+codes in saved data. The viewer check covers the operation guide and
+exercises the HTML's own JavaScript with a simulated DOM.
+For a visual check, open the local HTML, load `sample-data` and compare the
+three filters with the counts in the example README.
 
 ## Before Product-Facing Changes
 
@@ -271,9 +300,10 @@ for the rationale.
 | Case | What to check |
 |---|---|
 | Interactive confirmation | The review, applicable source and file notice, and required token precede the decision. Cancellation sends nothing. Approval does not repeat the review. |
-| Known operation with `--yes` or unknown operation with both flags | Check for absence of the entire automatic review and file notice, including stderr. Include `restart-modem` with a mock transport. |
-| Observation requiring no confirmation | Check for absence of a standalone file notice with and without `--yes`. |
-| Missing or invalid approval | Verify rejection before transport access. |
+| Known operation with `--yes` or any operation with both flags | Check for absence of the entire automatic review and file notice, including stderr. Include `restart-modem` with a mock transport. |
+| Unknown operation becomes known | Keep `--yes --allow-unknown` unchanged. Verify the command, current assessment, and confirmation requirement for both an observation and a material operation. See [OQ-033](DECISIONS.md#oq-033-additive-approval-for-unknown-operations). |
+| Observation requiring no confirmation | Check for absence of a standalone file notice with no flags, `--yes`, and both flags. |
+| Missing or invalid approval | Verify rejection before transport access for `--allow-unknown` alone and for an unknown operation with only `--yes`. |
 | Success and failure | Check modem output, errors, exit behavior, independent warnings, and masked structured review and origin data. |
 
 ## File Preset Development
@@ -440,7 +470,8 @@ The workflow has no path filter, so the **Rust quality gate** check reports for
 every pull request, including documentation-only changes. It installs the
 project's `libusb` and `pkgconf` build prerequisites, verifies that the runner
 architecture is `arm64`, and then runs the commands from [Format and
-Lint](#format-and-lint).
+Lint](#format-and-lint). A separate step runs the hardware-free
+[LTE comparison example checks](#lte-comparison-example) in the same job.
 
 Review the reported **Rust quality gate** result and correct failed runs before
 release. The release workflow independently runs the same gate and stops

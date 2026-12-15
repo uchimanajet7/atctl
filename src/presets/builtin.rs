@@ -231,6 +231,8 @@ mod tests {
             "pin-retries-quectel",
             "network-name-quectel",
             "network-time-quectel",
+            "band-scan-rssi-on-quectel",
+            "band-scan-rssi-off-quectel",
             "dns-cache-quectel",
             "dns-servers-cid1-quectel",
             "set-dns-cloudflare-google-cid1-quectel",

@@ -68,7 +68,8 @@ confirmation. Known observations without a material effect may run without
 confirmation. Known material operations require `run` interactively or
 `--yes` non-interactively. Unknown operations show what is not established and
 require `unknown` interactively or both `--yes --allow-unknown`
-non-interactively. `--allow-unknown` is rejected for known operations.
+non-interactively. [OQ-033](#oq-033-additive-approval-for-unknown-operations)
+supersedes the original rejection of `--allow-unknown` for known operations.
 
 Rationale and consequences: safety, sensitivity, state change, persistence,
 and consequence are different dimensions and must not be compressed into one
@@ -788,3 +789,34 @@ its feedback.
 The normative rules are in [SPEC.md, Execution Review Model](SPEC.md#171-execution-review-model),
 especially `REQ-REVIEW-007A`. See [SAFETY.md](SAFETY.md#direct-send-policy)
 for the approval flags.
+
+## OQ-033: Additive Approval for Unknown Operations
+
+Status: accepted
+
+Under the original rule, adding `AT+CCLK?` to known observations would
+reject scripts that already used `--yes --allow-unknown` for that query.
+The same problem arises for Presets, Sequences, and selected candidate
+providers whenever atctl recognizes a previously unknown operation.
+
+`--allow-unknown` extends `--yes` to cover unknown operations. For a known
+operation, `--yes` has its usual effect with or without the additional flag.
+This supersedes only the rejection of redundant approval in
+[OQ-004](#oq-004-at-execution-review-and-confirmation-policy).
+Treating the flag as an assertion about the assessment would break scripts
+each time the rule set grows. Letting `--yes` alone approve unknown
+operations would remove the explicit choice to accept unknown effects.
+
+Both flags together can authorize a known state change, including a restart.
+Callers must check which operation they intend to run before approving it.
+Each final operation still has its own review and pre-write checks.
+See [REQ-REVIEW-013](SPEC.md#171-execution-review-model) and the
+[approval table](SAFETY.md#direct-send-policy).
+
+The [Command Line Interface Guidelines](https://clig.dev/#future-proofing)
+explain why existing flag combinations matter to scripts.
+[APT](https://manpages.debian.org/trixie/apt/apt-get.8.en.html#OPTIONS)
+uses specific additional permissions such as `--allow-downgrades`.
+[Terraform](https://developer.hashicorp.com/terraform/cli/commands/apply#apply-options)
+accepts a redundant approval flag when applying a saved plan. These examples
+inform the CLI design. The authorization rules above are specific to atctl.

@@ -1562,6 +1562,8 @@ fn clock_and_quectel_presets_show_their_source_and_confirmation_with_sequences_l
     assert!(dns.contains("soracom-dns-check"));
 
     for name in [
+        "band-scan-rssi-on-quectel",
+        "band-scan-rssi-off-quectel",
         "dns-cache-quectel",
         "dns-servers-cid1-quectel",
         "set-dns-cloudflare-google-cid1-quectel",

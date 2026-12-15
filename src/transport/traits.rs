@@ -2,11 +2,13 @@ use std::time::{Duration, Instant};
 
 use crate::Result;
 use crate::at::parser::parse_response;
+use crate::at::urc::QuectelResult;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResponseMatcher {
     Terminal,
     Contains(String),
+    ResultSet(QuectelResult),
     ContainsOrErrorTerminal(String),
     TerminalOrContains(String),
 }
@@ -15,6 +17,11 @@ impl ResponseMatcher {
     pub fn is_match(&self, raw: &[u8]) -> bool {
         match self {
             Self::Terminal => parse_response(raw).status.is_terminal(),
+            Self::ResultSet(result) => {
+                let response = parse_response(raw);
+                (response.status.is_terminal() && !response.status.is_success())
+                    || result.result(&response.text).is_some()
+            }
             Self::Contains(needle) => raw_contains(raw, needle.as_bytes()),
             Self::ContainsOrErrorTerminal(needle) => {
                 raw_contains(raw, needle.as_bytes()) || {

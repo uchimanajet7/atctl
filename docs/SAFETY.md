@@ -202,8 +202,8 @@ when the vendor command reports final socket status through a later URC.
 repository-managed TCP examples send only the declared payload bytes without
 SMS-style Ctrl-Z and reject success while `+QISEND:` reports unacknowledged
 payload bytes. Repository-managed ping examples use `AT+QPING`, wait for
-`+QPING:` result lines, and do not treat terminal `OK` alone as successful
-reachability when no successful `+QPING:` reply or summary is parsed.
+the complete `+QPING:` summary and require a positive received count.
+DNS and NTP requests also require their full result after the initial `OK`.
 In TCP Sequence inputs, distinguish user-entered payload/destination values
 from modem-dependent values such as PDP context ID and socket connect ID. When
 defaults are provided for modem-dependent values, use product-known candidate
@@ -373,6 +373,19 @@ Change commands:
 - `atctl` reviews product-known standard and vendor-specific command forms before
   execution. Commands not covered by those rules remain unknown.
 
+For `send`, `preset run`, and `sequence run`, check the operation before
+supplying approval flags. Each selected candidate provider is reviewed
+independently.
+
+| Final operation | No flags, interactive | `--yes` | `--yes --allow-unknown` |
+|---|---|---|---|
+| Known observation requiring no confirmation | Run | Run | Run |
+| Known material operation | Type `run` | Run | Run |
+| Unknown operation | Type `unknown` | Stop before USB access | Run |
+
+`--allow-unknown` alone always fails before USB access. Without a terminal,
+any operation still waiting for confirmation stops before USB access.
+
 For non-interactive execution, use `--yes` for a known material operation:
 
 ```sh
@@ -385,20 +398,20 @@ For an unknown operation, both flags are required:
 atctl send 'AT+VENDOR=1' --yes --allow-unknown
 ```
 
-For `send`, `preset run`, and `sequence run`, check the operation before
-supplying approval flags. An interactive confirmation shows the review and
+The second flag adds permission for unknown effects. If atctl learns to
+recognize the same command, such as `AT+CCLK?`, the same arguments keep
+working. **Both flags also approve known state changes, including a modem
+restart.** Use the pair only for operations you have checked and intend to run.
+
+An interactive confirmation shows the review and
 any file source notice while you can still cancel. An approved operation or
 one that needs no confirmation runs without printing either message, even
-with `--json`. Each candidate provider follows the same rule independently.
+with `--json`.
 
 Results, errors, exit status, and separate warnings such as the raw export
 warning are unchanged. Execution JSON and normal logs retain
 `execution_review` and the operation's origin where applicable. See the
 [decision and comparisons](DECISIONS.md#oq-032-when-to-display-an-execution-review).
-
-`--allow-unknown` without `--yes` fails, and `--allow-unknown` is rejected for a
-known operation. This makes unknown authorization explicit without claiming a
-specific effect that atctl cannot establish.
 
 ## PTY Bridge Policy
 

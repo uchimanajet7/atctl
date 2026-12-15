@@ -60,7 +60,8 @@ pub(crate) const EXTERNAL_DEFINITION_REVIEW_NOTICE: &str = "Review this external
 
 const YES_HELP: &str =
     "Approve a known operation without showing the confirmation prompt or review";
-const ALLOW_UNKNOWN_HELP: &str = "Use with --yes to approve an unknown operation without showing the confirmation prompt or review";
+const ALLOW_UNKNOWN_HELP: &str =
+    "Use with --yes to also approve unknown operations. Known operations still run";
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) struct TuiDeviceSelection {

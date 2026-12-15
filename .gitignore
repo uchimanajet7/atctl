@@ -1,6 +1,9 @@
 # Rust build output
 /target/
 
+# USB locks for the LTE comparison example
+/examples/compare-lte-signals-by-carrier/.locks/
+
 # Local OS/editor noise
 .DS_Store
 *.swp

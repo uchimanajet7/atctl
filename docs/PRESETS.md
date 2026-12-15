@@ -131,7 +131,8 @@ reads. They can detach from the network, restart network registration, disrupt
 PDP state, drop the current USB/AT session, or require the user to reconnect
 and reselect the modem. Review their effects before approval. Interactive
 confirmation requires `run`. [Non-interactive approval](SAFETY.md#direct-send-policy)
-with `--yes` skips the confirmation display.
+with `--yes` skips the confirmation display. Adding `--allow-unknown`
+still approves these operations, including `restart-modem`.
 
 ## File Preset TOML
 
@@ -248,6 +249,39 @@ not assume the current TUI or PTY session remains usable.
 The SORACOM example file contains SORACOM-specific APN setup. Carrier APN values
 and default SORACOM authentication templates belong in file presets, not in
 vendor-neutral product presets.
+
+### Include RSSI in Quectel LTE scans
+
+For a complete workflow, [compare LTE signals by carrier](../examples/compare-lte-signals-by-carrier/README.md).
+The example uses the Quectel file directly, requests RSSI once per run and
+keeps LTE rows with or without RSSI. Optional periodic communication uses
+the [SORACOM Sequences](../examples/sequences/soracom.toml).
+
+Load [Quectel commands](../examples/presets/quectel.toml) in the TUI with
+`atctl tui --preset-file examples/presets/quectel.toml` or use the CLI.
+Inspect either setting without accessing USB from the repository root.
+
+```sh
+atctl preset show band-scan-rssi-on-quectel --preset-file examples/presets/quectel.toml
+atctl preset show band-scan-rssi-off-quectel --preset-file examples/presets/quectel.toml
+```
+
+| Preset | Command | Effect |
+|---|---|---|
+| `band-scan-rssi-on-quectel` | `AT+QOPSCFG="displayrssi",1` | Include RSSI before the final cell access flag (CBA) on each LTE row. |
+| `band-scan-rssi-off-quectel` | `AT+QOPSCFG="displayrssi",0` | Omit RSSI and keep CBA as the last field. |
+
+To apply one setting, select it in the TUI or replace `show` with `run` on
+the corresponding line. Review the target and the command before confirming
+with `unknown`. Each setting takes effect immediately and is not saved.
+Its `OK` acknowledges only that setting. It leaves the scan bands unchanged.
+
+Run `band-scan-quectel` (`AT+QOPS`) separately with the desired scan bands,
+automatic radio mode (`nwscanmode=0`) and an idle modem. With RSSI enabled,
+the last four values of each ten-field LTE row are RSRP, RSRQ, RSSI and CBA.
+The nine-field form ends in RSRP, RSRQ and CBA. See the
+[Quectel settings](https://quectel.com/content/uploads/2024/05/Quectel_EC2xEG9xEG2x-GEM05_Series_AT_Commands_Manual_V2.0.pdf#page=98)
+and [example responses](https://quectel.com/content/uploads/2024/05/Quectel_EC2xEG9xEG2x-GEM05_Series_AT_Commands_Manual_V2.0.pdf#page=102).
 
 ### DNS and Clock Checks
 
@@ -640,9 +674,8 @@ through the selected PDP context and reports received replies as IP reachability
 evidence only. Ping success is not TCP socket, payload delivery, or application
 processing proof. Ping steps
 declare `expect_urc = "+QPING:"` and `require_ping_success = true`, so `atctl`
-waits past the command-accepted `OK` for `+QPING:` result lines.
-Terminal `OK` without a parsed successful `+QPING:` reply or summary is not
-enough for `Result: OK`.
+reads through the final `+QPING:` counters. Individual replies are intermediate.
+A successful check needs at least one received reply in the final summary.
 `OK` after `QIOPEN` is not enough by itself when the command reports socket
 success or failure through a later `+QIOPEN` URC. The buffer-mode TCP examples
 wait up to 150 seconds for `+QIOPEN:<connectID>,0`; transparent mode uses
@@ -684,13 +717,19 @@ the SORACOM service.
 
 ### DNS and NTP Sequences
 
+Both `sequence run` and the TUI keep reading on the same port when a result
+spans several USB reads. For example, `+QIURC: "dnsgip",0,5,7139` announces
+five addresses. The first address alone cannot complete the step. A missing
+address or unfinished time line can exhaust the step timeout. A nonzero DNS
+or NTP result fails the check. See [Quectel TCP/IP §§2.3.14–17](https://forumschinese.quectel.com/uploads/short-url/2IJl5QD3BXtuTD55axw0HYYEfkL.pdf#page=31).
+
 These examples check `AT+QIACT?` and activate the selected PDP context only
 when needed. Match the context to the one you inspected (default `1`).
 The initial `OK` accepts the request. Wait for the result notification.
 
 | Operation | [Quectel Sequences](../examples/sequences/quectel.toml) | [SORACOM Sequences](../examples/sequences/soracom.toml) | Result |
 |---|---|---|---|
-| DNS | `quectel-dns-check` takes a hostname. | `soracom-dns-check` resolves `ntp.soracom.io`. | `AT+QIDNSGIP` uses the configured servers. Look for a `dnsgip` result code of 0 and an address notification. |
+| DNS | `quectel-dns-check` takes a hostname. | `soracom-dns-check` resolves `ntp.soracom.io`. | `AT+QIDNSGIP` uses the configured servers. Check for `dnsgip` result code 0 and as many addresses as the reported count. |
 | NTP | `quectel-ntp-check` takes a host and port (default `123`). | `soracom-ntp-check` queries [`100.127.0.123:123`](https://users.soracom.io/ja-jp/docs/air/endpoints/) directly. | `AT+QNTP` returns `+QNTP: 0,"<time>"` on success. Both examples pass `autosettime=0` to leave the modem clock unchanged. |
 
 For local checks, see [DNS and clock checks](#dns-and-clock-checks). For an

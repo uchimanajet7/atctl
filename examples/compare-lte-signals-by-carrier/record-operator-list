@@ -1,0 +1,55 @@
+#!/bin/zsh -f
+mode=operators
+program=${0:t}
+tool_dir=${0:A:h}
+schedule_help=''
+source "$tool_dir/lib/collection.zsh" || exit 1
+
+valid_list() {
+  (( $#reply_lines >= 2 )) || return 1
+  local row rest first
+  entries=0
+  local entry='^\( *[0-3] *, *"[^"]*" *, *"[^"]*" *, *"[0-9]{5,6}" *, *[0-9]+ *\)'
+  local ranges='^,{0,2}\([0-9]+([,-][0-9]+)*\),\([0-9]+([,-][0-9]+)*\)$'
+  for row in "${reply_lines[@]:0:$(( $#reply_lines - 1 ))}"; do
+    [[ $row == '+COPS:'* ]] || return 1
+    # This copy only validates tuple boundaries. The stored JSON retains names and spaces.
+    rest=${row#'+COPS:'}
+    rest=${rest//$'\t'/ }
+    rest=${rest##[[:space:]]#}
+    first=$entries
+    while [[ $rest =~ $entry ]]; do
+      (( ++entries ))
+      rest=${rest[$(( ${#MATCH} + 1 )),-1]}
+      rest=${rest##[[:space:]]#}
+      [[ $rest == ','[[:space:]]#'('* ]] || break
+      rest=${rest[2,-1]}
+      rest=${rest##[[:space:]]#}
+    done
+    if [[ -z $rest ]]; then
+      (( entries > first )) || return 1
+    else
+      rest=${rest//[[:space:]]/}
+      [[ $rest =~ $ranges ]] || return 1
+    fi
+  done
+  return 0
+}
+record_list() {
+  local entries
+  check_query sim-pin-status 'SIMの準備状態を確認します' '^\+CPIN: *READY$' \
+    'SIMの準備完了を確認できません' 'SIMの挿入状態とPIN設定を確認してください。' &&
+    check_query iccid 'SIMの識別情報を確認します' '^\+QCCID: *[0-9*]+$' \
+      'ICCIDの応答を確認できません' 'SIMの接触や準備状態を確認してください。' ||
+      { event '事業者一覧の照会は実行していません。' error; return 1; }
+  event 'SIMの確認が完了しました。' ok '　事業者一覧の照会には通常2〜3分かかります。' || return 1
+  integer since=$EPOCHSECONDS
+  invoke available-operators 600 '事業者一覧を照会します' && acknowledged available-operators ||
+    { event '事業者一覧は保存していません。' error; return 1; }
+  valid_list || { preset_error available-operators '事業者一覧の形式を確認できません' '一覧は保存していません。'; return 1; }
+  if ! publish operator-scan; then event '事業者一覧を保存できません。空き容量と書き込み権限を確認してください。' error; return 1; fi
+  event '事業者一覧の取得成功' ok "　通信方式別 $entries 行　照会から保存まで $(( EPOCHSECONDS - since )) 秒" &&
+    event "保存先 $saved_file"
+}
+arguments "$@" || { usage >&2; exit 2; }
+start_session && identify_modem && init_site && record_list

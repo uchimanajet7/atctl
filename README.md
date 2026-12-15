@@ -73,12 +73,21 @@ shown, run `atctl devices --all-usb` and follow the
 - Collect raw diagnostic evidence only with an explicit output path and
   `raw-log` acknowledgement.
 
+## Example
+
+[Compare LTE signals by carrier using SORACOM Onyx](examples/compare-lte-signals-by-carrier/README.md).
+Try the local viewer with sample data before connecting a modem. Then record
+scans on your Mac to compare signal strength and quality at the installation
+site across different times and frequency bands.
+
 ## Safety and Logs
 
 AT commands can read sensitive identifiers and change modem state. `atctl`
 masks sensitive output by default and requires confirmation for state-changing
 or otherwise material actions. Review unfamiliar commands, destination values,
 and externally supplied preset or Sequence definitions before execution.
+For scripts, check the [CLI approval table](docs/SAFETY.md#direct-send-policy).
+`--yes --allow-unknown` approves both known and unknown operations.
 
 Normal `send`, preset, Sequence, and TUI executions write masked command history
 and session logs by default:

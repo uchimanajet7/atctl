@@ -1,0 +1,47 @@
+{
+  "context": {
+    "site_id": "00000000-0000-4000-8000-000000000001",
+    "site_name": "Sample A",
+    "run_id": "00000000-0000-4000-8000-000000000003",
+    "bus": 1,
+    "address": 2,
+    "interface": 2,
+    "bulk_in": "0x84",
+    "bulk_out": "0x03"
+  },
+  "checked_at": "2026-01-15T09:09:00.000+09:00",
+  "atctl": {
+    "surface": "cli",
+    "operation": {
+      "kind": "preset",
+      "name": "available-operators",
+      "command": "AT+COPS=?",
+      "definition": {
+        "origin": "product"
+      }
+    },
+    "execution_review": {
+      "normalized_operation": "AT+COPS=?",
+      "assessment": "known",
+      "effects": [
+        "observe-data"
+      ],
+      "data_handling": [],
+      "reversibility": "not-applicable",
+      "consequences": [
+        "Reads modem information without changing device state."
+      ],
+      "not_established": [],
+      "confirmation_required": false,
+      "reasons": []
+    },
+    "status": "ok",
+    "masked": true,
+    "response": "AT+COPS=?\r\n+COPS: (1,\"Alpha\",\"Alpha\",\"00101\",7),(3,\"Beta\",\"Beta\",\"00102\",7),,(0-4),(0-2)\r\nOK\r\n",
+    "lines": [
+      "AT+COPS=?",
+      "+COPS: (1,\"Alpha\",\"Alpha\",\"00101\",7),(3,\"Beta\",\"Beta\",\"00102\",7),,(0-4),(0-2)",
+      "OK"
+    ]
+  }
+}

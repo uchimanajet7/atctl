@@ -127,7 +127,8 @@ pub enum AtctlError {
     #[error("unknown operation requires --yes --allow-unknown for non-interactive execution")]
     UnknownOperationRequiresAllowance,
 
-    #[error("--allow-unknown applies only when the operation assessment is unknown")]
+    /// Retained for Rust callers matching older errors. Additive approval never returns it.
+    #[error("legacy rejection of --allow-unknown for a known operation")]
     AllowUnknownNotApplicable,
 
     #[error(

@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 
 ### Added
 
+- [Compare LTE signals by carrier](examples/compare-lte-signals-by-carrier/README.md)
+  with a local HTML viewer and synthetic records, or collect your own scans
+  on a Mac with SORACOM Onyx. The source example supports optional
+  [periodic PING, NTP, DNS or numbered TCP messages](examples/compare-lte-signals-by-carrier/README.md#optional-traffic-during-a-series)
+  during a series.
+- [Include or omit RSSI in Quectel LTE scans](docs/PRESETS.md#include-rssi-in-quectel-lte-scans)
+  with the independent `band-scan-rssi-on-quectel` and
+  `band-scan-rssi-off-quectel` file presets.
 - Read the modem's real-time clock with the built-in `modem-clock` preset.
 - Check whether DNS caching is enabled with [`dns-cache-quectel`](docs/PRESETS.md#check-the-dns-cache-setting)
   in `examples/presets/quectel.toml`.
@@ -17,8 +25,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 
 ### Changed
 
-- **Breaking:** `AT+CCLK?` is now a known read and needs no confirmation.
-  Scripts passing `--allow-unknown` for this query must remove that flag.
+- `AT+CCLK?` is now a known read and needs no confirmation. Existing scripts
+  using `--yes --allow-unknown` can keep both flags.
+- `send`, `preset run`, and `sequence run` now accept `--yes --allow-unknown`
+  for known operations too. **The pair now approves known state changes,
+  including restarts.** Check scripts that relied on rejection before running
+  them. See the [approval table](docs/SAFETY.md#direct-send-policy).
+
+### Fixed
+
+- Quectel and SORACOM ping, NTP and DNS Sequences now wait for the final
+  counters, full timestamp or all reported addresses across USB reads. This
+  keeps delayed replies out of the next command in the CLI and TUI.
 
 ## 0.3.1 - 2026-12-13
 

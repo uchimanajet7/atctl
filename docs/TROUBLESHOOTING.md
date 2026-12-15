@@ -482,9 +482,9 @@ Received replies show IP reachability to the requested host or to SORACOM
 `pong.soracom.io`. Ping success does not prove TCP socket opening, Unified
 Endpoint forwarding, Beam configuration, payload delivery, or destination
 application processing. For the repository-managed ping examples, terminal
-`OK` is only command-accepted evidence. The Sequence waits for `+QPING:` result
-lines, and terminal `OK` without a parsed successful `+QPING:` reply or summary
-is not enough for `Result: OK`.
+`OK` is only command-accepted evidence. The Sequence waits for the final `+QPING:`
+summary. A reply followed by a missing summary can time out. Check the
+received count in the summary before interpreting reachability.
 
 During TCP Sequence execution, `atctl` checks Quectel TCP/IP PDP context state
 with `AT+QIACT?`. If the selected context is already active, it reuses that
@@ -560,7 +560,8 @@ Read the code and description on the `+QIGETERROR:` line. Examples include
 and `565` (DNS failed). This reports only the preceding TCP/IP command.
 If a Sequence already issued a cleanup command, the code can describe that
 command. For an accepted DNS or NTP request, check the later `dnsgip` or
-`+QNTP` notification in the transcript. An `AT+QOPS` scan returning only
+`+QNTP` notification in the transcript. DNS must return every announced IP
+address. NTP must return a complete timestamp. A partial result can time out. An `AT+QOPS` scan returning only
 `OK` is outside this diagnostic's scope.
 See [Quectel TCP/IP §2.3.20](https://forumschinese.quectel.com/uploads/short-url/2IJl5QD3BXtuTD55axw0HYYEfkL.pdf#page=43)
 and [Table 3](https://forumschinese.quectel.com/uploads/short-url/2IJl5QD3BXtuTD55axw0HYYEfkL.pdf#page=55).
@@ -585,7 +586,9 @@ the modem.
 
 Inspect `atctl preset show restart-modem` or the interactive review before
 typing `run`. With `--yes`, the CLI skips the review and reports the result
-or error. In the review, `restart required` describes recovery from the
+or error. This also applies with `--yes --allow-unknown`. Check the
+[approval table](SAFETY.md#direct-send-policy) before running a script.
+In the review, `restart required` describes recovery from the
 operation. It does not tell you to restart again. A modem `OK` acknowledges
 the request. Check connectivity separately after the device reconnects.
 

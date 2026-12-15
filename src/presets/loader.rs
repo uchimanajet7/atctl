@@ -347,6 +347,16 @@ mod tests {
         }));
         for (name, command, categories) in [
             (
+                "band-scan-rssi-on-quectel",
+                r#"AT+QOPSCFG="displayrssi",1"#,
+                &["network", "signal", "modem"][..],
+            ),
+            (
+                "band-scan-rssi-off-quectel",
+                r#"AT+QOPSCFG="displayrssi",0"#,
+                &["network", "signal", "modem"][..],
+            ),
+            (
                 "dns-cache-quectel",
                 r#"AT+QICFG="dns/cache""#,
                 &["network", "diagnostics"][..],

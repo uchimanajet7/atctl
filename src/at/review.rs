@@ -453,9 +453,6 @@ pub fn authorize_execution(
     if allow_unknown && !yes {
         return Err(AtctlError::AllowUnknownRequiresYes);
     }
-    if allow_unknown && review.assessment != Assessment::Unknown {
-        return Err(AtctlError::AllowUnknownNotApplicable);
-    }
     if !review.requires_confirmation() {
         return Ok(ExecutionAuthorization::NotRequired);
     }
@@ -760,10 +757,10 @@ mod tests {
         assert_eq!(read.assessment, Assessment::Known);
         assert_eq!(read.effects, vec![Effect::ObserveData]);
         assert!(!read.requires_confirmation());
-        assert!(matches!(
-            authorize_execution(&read, true, true),
-            Err(AtctlError::AllowUnknownNotApplicable)
-        ));
+        assert_eq!(
+            authorize_execution(&read, true, true).unwrap(),
+            ExecutionAuthorization::NotRequired
+        );
 
         for command in ["AT+CCLK=?", r#"AT+CCLK="26/12/13,12:00:00+36""#] {
             let review = review_direct_command(command);
@@ -921,12 +918,25 @@ mod tests {
     }
 
     #[test]
-    fn allow_unknown_is_rejected_for_known_operations() {
-        let review = review_direct_command("AT+CFUN=0");
-        assert!(matches!(
-            authorize_execution(&review, true, true),
-            Err(AtctlError::AllowUnknownNotApplicable)
-        ));
+    fn approval_survives_reclassification_of_the_same_operation() {
+        for (command, expected) in [
+            ("AT+CCLK?", ExecutionAuthorization::NotRequired),
+            (
+                "AT+CFUN=1,1",
+                ExecutionAuthorization::NonInteractiveApproved,
+            ),
+        ] {
+            let before = unknown_review(command.to_owned());
+            let after = review_direct_command(command);
+            assert_eq!(after.assessment, Assessment::Known);
+            assert_eq!(before.normalized_operation, after.normalized_operation);
+            assert_eq!(
+                authorize_execution(&before, true, true).unwrap(),
+                ExecutionAuthorization::NonInteractiveApproved
+            );
+            assert_eq!(authorize_execution(&after, true, true).unwrap(), expected);
+            assert_eq!(authorize_execution(&after, true, false).unwrap(), expected);
+        }
     }
 
     #[test]

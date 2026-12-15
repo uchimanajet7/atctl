@@ -39,6 +39,7 @@ another product contract:
 | Installation, update, and removal procedure | [INSTALL.md](INSTALL.md) |
 | Operator safety guidance | [SAFETY.md](SAFETY.md) |
 | Preset and Sequence operation and authoring guidance, user-facing inventory/schema projections, and examples | [PRESETS.md](PRESETS.md) |
+| Comparing LTE signals by carrier with SORACOM Onyx, including the sample data and measurement files | [LTE comparison example](../examples/compare-lte-signals-by-carrier/README.md) |
 | Symptom diagnosis, recovery, and diagnostic-artifact handling | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | Development and verification procedure | [DEVELOPMENT.md](DEVELOPMENT.md) |
 | Packaging and release procedure | [PACKAGING.md](PACKAGING.md) |
@@ -652,6 +653,23 @@ REQ-SEQ-ENGINE-003: Prompt waits and URC waits MUST be first-class Sequence
 steps. They MUST NOT be approximated by concatenating multiple AT command lines
 into a one-shot `send` command string.
 
+REQ-SEQ-ENGINE-003A: When a Sequence pairs a Quectel `AT+QPING=`,
+`AT+QNTP=` or `AT+QIDNSGIP=` request with its corresponding `expect_urc`
+marker (`+QPING:`, `+QNTP:` or `+QIURC: "dnsgip"`), the engine MUST retain
+one connection and the original deadline across reads. It MUST wait past
+acceptance `OK` and partial USB reads for the complete result, even if the
+marker was seen earlier. Finish a ping on its final counters, NTP on the
+complete, valid time result, and DNS on the announced number of address
+rows. Check complete lines, including the last line ending. Require a
+successful DNS header with a positive address count and TTL field. A
+complete ping summary MUST account for all sent packets. Individual
+replies and per-request timeouts cannot complete the check.
+Do not count other URCs as results. A terminal error, a failed NTP or DNS
+result, or inconsistent data MUST NOT become success. A missing result must
+time out without sending another step. The same rule applies to CLI and TUI
+Sequences, independent of file origin. Other markers, prompts, direct sends,
+single presets and PTY line handling keep their existing completion rules.
+
 REQ-SEQ-ENGINE-004: The Sequence engine MUST distinguish final result status,
 prompt events, URCs, intermediate lines, timeout, and transport errors in the
 step transcript. It MUST preserve raw bytes for raw diagnostic export while
@@ -940,7 +958,8 @@ MUST require both `--yes` and `--allow-unknown`. Console output after that
 approval is specified in REQ-REVIEW-007A.
 
 REQ-CLI-SEND-014: `--allow-unknown` without `--yes` MUST fail before USB access.
-It MUST also fail when the operation assessment is known.
+With `--yes`, it MUST extend approval to unknown operations as specified in
+REQ-REVIEW-013.
 
 REQ-CLI-SEND-015: Direct-send implementation MUST include maintained
 product-known command rules for observation, material effects, data handling,
@@ -3229,10 +3248,20 @@ origin with title/path when applicable. User-facing persisted output MUST NOT
 encode these axes in concatenated internal strings such as `preset:<name>` or
 `tui-sequence:<name>`. `execution_review` remains a separate object.
 
-REQ-REVIEW-013: `--allow-unknown` without `--yes` MUST fail, and
-`--allow-unknown` MUST fail when the reviewed operation is known. A prior
-confirmation MUST NOT authorize a different operation after substitution,
-payload collection, Sequence branching, or runtime resolution.
+REQ-REVIEW-013: For `send`, `preset run`, and `sequence run`, `--allow-unknown`
+without `--yes` MUST fail before USB access, even for an observation.
+With `--yes`, `--allow-unknown` adds permission for unknown operations.
+For a known operation the pair MUST have exactly the effect of `--yes` alone.
+A known observation that requires no confirmation still requires none.
+A known material operation is approved by `--yes`. An unknown operation MUST
+still be rejected with `--yes` alone.
+
+Apply these rules independently to each final operation, including selected
+candidate providers, regardless of definition origin. The flags MUST NOT
+change the assessment, effects, or confirmation requirement recorded in
+`execution_review`. A prior confirmation MUST NOT authorize a different
+operation after substitution, payload collection, Sequence branching, or
+runtime resolution. See [OQ-033](DECISIONS.md#oq-033-additive-approval-for-unknown-operations).
 
 REQ-REVIEW-014: A TUI Sequence list row MAY show a definition-boundary
 confirmation-flow tag while operator values, defaults, or runtime-derived
@@ -3529,6 +3558,19 @@ Quectel file preset requirements:
 - MUST include Quectel-specific network scan mode diagnostics adopted for the
   Quectel preset set: `AT+QCFG="nwscanmode"` and the recovery preset
   `AT+QCFG="nwscanmode",0,1`.
+- MUST expose the LTE RSSI output setting as two independent file presets
+  in `examples/presets/quectel.toml` (`network`, `signal`, `modem`).
+  `band-scan-rssi-on-quectel` sends only `AT+QOPSCFG="displayrssi",1`.
+  `band-scan-rssi-off-quectel` sends only `AT+QOPSCFG="displayrssi",0`.
+  Both retain the unknown-operation review and confirmation under
+  REQ-REVIEW-007 and REQ-REVIEW-016. Loading, inspecting or running either
+  MUST NOT start a scan or change the scan bands. The separate
+  `band-scan-quectel` preset sends only `AT+QOPS`.
+- Verify both settings with the file loader, CLI and TUI, including the
+  command, origin, confirmation and absence from built-ins. An `OK` for a
+  setting acknowledges the write. RSSI appears in subsequent LTE scan rows
+  between RSRQ and the final CBA field when enabled.
+  See [Quectel AT Commands Manual §§6.14–6.15](https://quectel.com/content/uploads/2024/05/Quectel_EC2xEG9xEG2x-GEM05_Series_AT_Commands_Manual_V2.0.pdf#page=98).
 - MAY include Quectel-specific modem control commands such as `AT+QPOWD` only
   as confirmation-required file presets whose review identifies the
   power-down, restart requirement, and service-interruption consequences.
@@ -3806,8 +3848,8 @@ received replies as IP reachability evidence only. It MUST NOT present ping
 success as TCP socket, payload delivery, Unified Endpoint, Beam, or remote
 application processing proof. A ping step SHOULD declare
 `require_ping_success = true`; in that case the engine MUST fail the Sequence
-when the modem returns terminal `OK` without a parsed successful `+QPING:`
-reply or summary with at least one received reply. Because Quectel `AT+QPING`
+when the modem returns terminal `OK` without a complete `+QPING:` final
+summary with at least one received reply. Because Quectel `AT+QPING`
 accepts the command with `OK` and returns ping result lines afterwards, a ping
 step that declares `require_ping_success = true` MUST use
 `expect_urc = "+QPING:"` or an equivalent `+QPING:` wait marker. It MUST NOT use
@@ -3816,8 +3858,8 @@ only `expect = "OK"` as the step completion condition.
 The Quectel and SORACOM DNS and NTP examples use the selected Quectel PDP
 context. They check activation first and activate only an inactive context.
 Both DNS checks use `AT+QIDNSGIP` with a hostname and leave the configured
-resolvers unchanged. They require a successful `dnsgip` result and an address
-notification. Both NTP checks use `AT+QNTP` with `autosettime=0` and wait for
+resolvers unchanged. They require a successful `dnsgip` result and every
+announced address notification. Both NTP checks use `AT+QNTP` with `autosettime=0` and wait for
 a successful `+QNTP` time notification. They leave the modem clock unchanged.
 The SORACOM examples resolve `ntp.soracom.io` or query `100.127.0.123:123`,
 respectively. The [preset reference](PRESETS.md#dns-and-clock-checks)
@@ -3884,12 +3926,14 @@ Step metadata MAY include `require_tcp_ack = true` for a step that sends
 `AT+QISEND=<connectID>,0` and must not pass until the returned counters show
 that the whole payload has been acknowledged by the TCP peer.
 Step metadata MAY include `require_ping_success = true` for a step that sends
-`AT+QPING=...` and must not pass until the returned `+QPING:` output reports at
-least one successful received reply.
+`AT+QPING=...` and must not pass until the final `+QPING:` counters report at
+least one received reply.
 Step completion and semantic success are separate contracts. `expect = "OK"`
 means a normal final result is enough for that step. `expect_prompt` waits for
 an input prompt. `expect_urc` waits through an initial success final result and
 keeps reading until the expected marker appears or a terminal error is returned.
+For the multi-line result sets in REQ-SEQ-ENGINE-003A, the marker is necessary
+but only a complete result set can succeed.
 Any step that depends on later result lines, asynchronous result lines, counters,
 or prompts MUST declare the marker that completes that step; it MUST NOT rely on
 the first `OK` when that `OK` only means the command was accepted.
@@ -4776,6 +4820,11 @@ runs without a prompt. Verify successful and failed responses, exit behavior,
 independent warnings, and masked structured review and origin data. Include
 the corresponding interactive confirmation paths in TUI and PTY coverage.
 
+REQ-TEST-001B: Exercise REQ-REVIEW-013 with unchanged `--yes --allow-unknown`
+arguments when the same operation becomes a known observation or a known
+material operation. Check the actual review, absence of a prompt, and command
+sent. Verify that insufficient approvals fail before transport access.
+
 REQ-TEST-002: USB transport MUST be testable through a mock transport or fixture
 without requiring physical hardware.
 
@@ -4783,6 +4832,32 @@ REQ-TEST-003: Hardware integration tests MUST be separated from ordinary unit
 tests and MUST not be required unless a connected modem is explicitly available.
 
 REQ-TEST-004: Documentation MUST explain how to run tests without hardware.
+
+The [LTE comparison example](../examples/compare-lte-signals-by-carrier/README.md)
+uses the public CLI and repository definitions. Its scheduling, measurement
+files and browser reports belong to the example. They do not change the
+product interfaces or package contents. Its offline checks use the CLI
+loaders for preset and Sequence discovery, simulate device operations and
+exercise the viewer with synthetic records. See the
+[development guide](DEVELOPMENT.md#lte-comparison-example).
+
+For this example, the three scripts must describe the operation in Japanese
+and identify the reviewed AT command when starting a single preset. Distinguish
+checks, changes, unchanged settings and outcomes. Group repeated pre-scan
+checks using only the checks performed. For a Sequence, show the task and
+destination first. Report command names in first-use order from the masked
+`Command:` sections, without payloads, response echoes or inferred steps
+(REQ-SEQ-ENGINE-004A and REQ-CLI-SEQ-008A). Report activation only when
+performed. A command in a failed transcript alone is not proof of delivery.
+Keep restart confirmation, acceptance, USB detection and LTE readiness distinct.
+
+Progress and the event log must distinguish missing cells, failure, a skipped
+scan and an unverified result. Keep outcomes and recovery guidance readable
+without color or live updates. Keep terminal rendering and communication
+output out of measurement JSON. The example guides must explain the same
+operations, results and masked diagnostics. See the
+[CLI accessibility guidelines](https://primer.style/accessibility/foundations/cli-accessibility/#communicate-status-and-recovery)
+and [OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude).
 
 REQ-TEST-004A: The normal Rust verification gate MUST include formatting,
 full-target type checking, all-feature unit/doc tests, and Clippy with warnings
@@ -4830,6 +4905,10 @@ aggregation, authorization-boundary rechecks, prompt waits, payload writes, URC
 waits, per-step timeout handling, masked transcript rendering, raw diagnostic
 export event coverage, CLI `sequence list/run`, and TUI Sequence
 selection/input/result rendering through mock transport fixtures.
+
+Test the three result sets with separate acceptance, split notifications,
+interleaved unrelated URCs and a following command. Test missing and malformed
+results, zero replies, nonzero errors and DNS results with multiple addresses.
 
 REQ-TEST-008: Repository-managed example Sequences MUST be verified through the
 same loader path used for user-authored Sequence definitions, such as by passing

@@ -10,6 +10,7 @@ use crate::at::response::AtStatus;
 use crate::at::review::{
     Assessment, ExecutionAuthorization, ExecutionReview, authorize_execution, review_direct_command,
 };
+use crate::at::urc::{PingSummary, QuectelResult, ping_summary};
 use crate::log::raw::{RawLogExchange, RawLogSink, RawLogTransportError};
 use crate::sequences::model::{
     Sequence, SequenceCandidateSource, SequenceParam, SequenceStep, StepTerminator,
@@ -546,6 +547,15 @@ where
         }
 
         let matcher = response_matcher_for_step(sequence, step, bindings)?;
+        let result_set = match &matcher {
+            ResponseMatcher::ContainsOrErrorTerminal(marker) if step.expect_prompt.is_none() => {
+                QuectelResult::for_command(command, marker)
+            }
+            _ => None,
+        };
+        let matcher = result_set
+            .map(ResponseMatcher::ResultSet)
+            .unwrap_or(matcher);
         let remaining = deadline.saturating_duration_since(Instant::now());
         let raw_response = match transport.read_until(remaining, matcher) {
             Ok(raw) => raw,
@@ -575,8 +585,15 @@ where
             bindings,
             Some((command, masked_command)),
         );
-        let mut expectation_failure =
-            step_expectation_failure(sequence, step, &response.text, bindings)?;
+        let mut expectation_failure = match result_set {
+            Some(_) if response.status.is_terminal() && !response.status.is_success() => None,
+            Some(kind) => match kind.result(&response.text) {
+                Some(Ok(())) => step_expectation_failure(sequence, step, &response.text, bindings)?,
+                Some(Err(reason)) => Some(format!("condition: {reason}")),
+                None => Some("condition: incomplete modem result".into()),
+            },
+            None => step_expectation_failure(sequence, step, &response.text, bindings)?,
+        };
         let mut status = step_status(sequence, step, bindings, &response.text, &response.status)?;
         if expectation_failure.is_none() && step.require_tcp_ack {
             let ack_failure = tcp_ack_requirement_failure(&response.text, bindings);
@@ -585,7 +602,7 @@ where
             }
             expectation_failure = ack_failure;
         }
-        if expectation_failure.is_none() && step.require_ping_success {
+        if expectation_failure.is_none() && status.is_success() && step.require_ping_success {
             expectation_failure = ping_success_requirement_failure(&response.text);
         }
         if expectation_failure.is_some() {
@@ -971,13 +988,6 @@ struct PingReply {
     bytes: Option<usize>,
     time_ms: Option<usize>,
     ttl: Option<usize>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct PingSummary {
-    sent: usize,
-    received: usize,
-    lost: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1626,7 +1636,7 @@ fn ping_success_requirement_failure(text: &str) -> Option<String> {
         }
         saw_ping_line = true;
         match parse_qping_line(&line) {
-            Some(PingLine::Reply(_)) => return None,
+            Some(PingLine::Reply(_)) => continue,
             Some(PingLine::Summary(summary)) if summary.received > 0 => return None,
             Some(PingLine::Summary(summary)) => last_summary = Some(summary),
             Some(PingLine::ResultCode(code)) => last_result_code = Some(code),
@@ -1652,7 +1662,8 @@ fn ping_success_requirement_failure(text: &str) -> Option<String> {
 }
 
 fn parse_qping_line(line: &str) -> Option<PingLine> {
-    let fields = split_csv_fields(line.strip_prefix("+QPING:")?);
+    let body = line.strip_prefix("+QPING:")?;
+    let fields = split_csv_fields(body);
     let result = csv_value(&fields, 0)?;
     if result != "0" {
         return Some(PingLine::ResultCode(result));
@@ -1661,7 +1672,7 @@ fn parse_qping_line(line: &str) -> Option<PingLine> {
     if let Some(reply) = parse_qping_reply(&fields) {
         return Some(PingLine::Reply(reply));
     }
-    parse_qping_summary(&fields).map(PingLine::Summary)
+    ping_summary(body).map(PingLine::Summary)
 }
 
 fn parse_qping_reply(fields: &[CsvField]) -> Option<PingReply> {
@@ -1679,14 +1690,6 @@ fn parse_qping_reply(fields: &[CsvField]) -> Option<PingReply> {
         bytes: csv_usize(fields, 2),
         time_ms: csv_usize(fields, 3),
         ttl: csv_usize(fields, 4),
-    })
-}
-
-fn parse_qping_summary(fields: &[CsvField]) -> Option<PingSummary> {
-    Some(PingSummary {
-        sent: csv_usize(fields, 1)?,
-        received: csv_usize(fields, 2)?,
-        lost: csv_usize(fields, 3)?,
     })
 }
 

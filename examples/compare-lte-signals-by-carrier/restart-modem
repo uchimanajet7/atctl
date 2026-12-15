@@ -1,0 +1,81 @@
+#!/bin/zsh -f
+mode=restart
+program=${0:t}
+tool_dir=${0:A:h}
+schedule_help=''
+source "$tool_dir/lib/collection.zsh" || exit 1
+
+restart_once() {
+  local target="$bus:$address" attempt answer key restart_approved=''
+  local -a others returned
+  integer disconnected=0 accepted=0 usb_start
+  local waiting=USBの切断待ち
+  event "Onyxの再起動予定（${commands_by_name[restart-modem]}）。" info \
+    "対象 bus=$bus address=$address　" info '通信が一時的に切れます。' warn || return 1
+  [[ -t 0 ]] || { event '再起動を取り消しました。ターミナルから直接実行してください。再起動要求は未送信です。' error; return 1; }
+  event '確認入力待ち　y で再起動、Returnだけで取消' warn || return 1
+  while true; do
+    terminal_message prompt '再起動しますか？ ' info '[y/N]' warn ' ' || return 1
+    if ! IFS= read -r answer; then print -u2; answer=''; fi
+    case ${answer:l} in
+      y|yes) break ;;
+      n|no|'')
+        event '再起動を取り消しました。再起動要求は未送信です。' warn
+        return 1 ;;
+      *) terminal_message line '実行は y、取消は n または空のままReturnを押してください。' warn || return 1 ;;
+    esac
+  done
+  event '承認を受け付けました。再起動前に対象を再確認しています。' || return 1
+  recheck_target || { event '対象の再確認で停止しました。再起動要求は未送信です。' error; return 1; }
+  others=("${(@)usb_devices:#$target}")
+  restart_approved=$target
+  if invoke restart-modem 30 '再起動を要求します' && acknowledged restart-modem && (( $#reply_lines == 1 )); then
+    accepted=1
+    event '再起動要求の受付を確認しました。' ok || return 1
+  elif [[ $invoked_preset != restart-modem ]]; then
+    event '再起動要求は未送信です。事前確認の記録を確認してください。' error
+    return 1
+  else
+    event 'atctlに再起動を1回要求しました。受付の OK は未確認です。再送せず、USBの切断と再検出を待っています。' error || return 1
+  fi
+  usb_start=$EPOCHSECONDS
+  event 'USBの切断待ち' || return 1
+  for attempt in {1..46}; do
+    list_usb_devices || return 1
+    if (( ! disconnected && ! ${usb_devices[(Ie)$target]} )); then
+      disconnected=1
+      usb_start=$EPOCHSECONDS
+      waiting=USBの再検出待ち
+      event 'USBの切断を確認しました。' ok "　$waiting" || return 1
+    fi
+    if (( disconnected )); then
+      returned=()
+      for key in "${(@)usb_devices:|others}"; do
+        [[ ${key%:*} == "$bus" && ${usb_ids[$key]} == "$selected_usb_id" ]] || continue
+        returned+=("$key")
+      done
+      if (( $#returned == 1 )); then
+        address=${returned[1]#*:}
+        verify_port || return 1
+        event 'Onyxの候補をUSBで再検出しました' ok "（bus=$bus address=$address）。" info 'LTEの復帰は未確認です。' warn || return 1
+        local -a args=("$tool_dir/record-lte-signals" --output-dir "$output_dir" --bus "$bus" --address "$address"
+          --interface "$at_interface" --bulk-in "$bulk_in" --bulk-out "$bulk_out")
+        [[ $progress == plain ]] && args+=(--progress plain)
+        print -ru2 -- '同じ機器であることを確認し、待受に戻ったら次の単発測定で4G設定と復旧を確認できます。'
+        print -ru2 -- "${(q)args[@]}"
+        (( accepted )) || { event 'USBの切断と再検出を確認しました。再起動要求の受付結果は不明です。' error; return 1; }
+        return 0
+      elif (( $#returned > 1 )); then
+        event '複数の候補が接続されたため対象を特定できません。atctl devices で確認してください。' error
+        return 1
+      fi
+    fi
+    (( attempt == 46 )) || usb_poll_wait "$waiting" "$usb_start" || return 1
+  done
+  event "${waiting}でタイムアウトしました。再起動を繰り返さず、接続を確認してください。" error
+  return 1
+}
+arguments "$@" || { usage >&2; exit 2; }
+start_session || { terminal_message line '準備中に停止しました。再起動要求は未送信です。' error; exit 1; }
+identify_modem || { event 'モデムの事前確認で停止しました。再起動要求は未送信です。' error; exit 1; }
+restart_once

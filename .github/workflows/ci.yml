@@ -60,3 +60,11 @@ jobs:
           cargo check --all-targets --all-features --locked
           cargo test --all-features --locked
           cargo clippy --all-targets --all-features --locked -- -D warnings
+
+      - name: Check LTE comparison example without a modem
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked
+          zsh -f examples/compare-lte-signals-by-carrier/tests/check-collection.zsh
+          node examples/compare-lte-signals-by-carrier/tests/check-viewer.mjs

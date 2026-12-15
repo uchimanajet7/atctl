@@ -55,6 +55,18 @@ name = "band-scan-all-quectel"
 command = 'AT+QOPSCFG="scancontrol",3'
 categories = ["network", "modem"]
 
+# Only change the output of subsequent LTE scans (Quectel §§6.14–6.15).
+# The setting takes effect immediately and is not saved.
+[[presets]]
+name = "band-scan-rssi-on-quectel"
+command = 'AT+QOPSCFG="displayrssi",1'
+categories = ["network", "signal", "modem"]
+
+[[presets]]
+name = "band-scan-rssi-off-quectel"
+command = 'AT+QOPSCFG="displayrssi",0'
+categories = ["network", "signal", "modem"]
+
 # QOPS requires automatic network selection (nwscanmode 0) and an idle modem.
 [[presets]]
 name = "band-scan-quectel"

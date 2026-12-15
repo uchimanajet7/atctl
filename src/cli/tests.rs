@@ -1065,8 +1065,92 @@ fn file_sequence_confirmation_and_results_follow_the_resolved_operation() {
                 json["execution_review"]["assessment"],
                 review.assessment.to_string()
             );
+            assert_eq!(
+                json["execution_review"]["confirmation_required"],
+                review.confirmation_required
+            );
             assert_eq!(json["masked"], true);
         }
+    }
+}
+
+#[test]
+fn public_soracom_checks_report_complete_results_in_json_without_extra_steps() {
+    let file = "examples/sequences/soracom.toml";
+    let sequences = crate::sequences::loader::parse_sequences_with_source(
+        include_str!("../../examples/sequences/soracom.toml"),
+        file,
+    )
+    .unwrap();
+    for (method, body, last) in [
+        (
+            "ping",
+            "+QPING: 569\r\n+QPING: 0,4,3,1,246,266,252",
+            "246,266,252",
+        ),
+        (
+            "ntp",
+            "+QNTP: 0,\"2026/12/13,06:56:58+36\"",
+            "06:56:58+36\"",
+        ),
+        (
+            "dns",
+            concat!(
+                "+QIURC: \"dnsgip\",0,5,7139\r\n",
+                "+QIURC: \"dnsgip\",\"133.243.238.244\"\r\n",
+                "+QIURC: \"dnsgip\",\"133.243.238.164\"\r\n",
+                "+QIURC: \"dnsgip\",\"133.243.238.243\"\r\n",
+                "+QIURC: \"dnsgip\",\"133.243.238.163\"\r\n",
+                "+QIURC: \"dnsgip\",\"61.205.120.130\""
+            ),
+            "61.205.120.130",
+        ),
+    ] {
+        let name = format!("soracom-{method}-check");
+        let sequence = find_sequence(&sequences, &name).unwrap();
+        let mut args = sequence_run_args(&name);
+        args.json = true;
+        args.yes = true;
+        args.allow_unknown = method != "ping";
+        let review = review_sequence_execution(sequence, &[]).unwrap();
+        authorize_cli_sequence(
+            sequence,
+            &[],
+            &review,
+            &args,
+            &mut TestConfirmationPrompt::default(),
+        )
+        .unwrap();
+        // Inactive context, activation, acceptance, then fragmented result.
+        let mut chunks = vec![b"OK\r\n".to_vec(); 3];
+        chunks.extend(format!("{body}\r\n").as_bytes().chunks(7).map(Vec::from));
+        let execution = execute_sequence(
+            sequence,
+            &[],
+            MockTransport::with_responses(chunks),
+            Duration::from_secs(5),
+            true,
+            None,
+        )
+        .unwrap();
+        sequence_status_result(&execution, false).unwrap();
+        let output = format_sequence_output(sequence, &execution, true, true).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&output).unwrap();
+        assert_eq!(json["operation"]["definition"]["path"], file);
+        assert_eq!(json["operation"]["name"], name);
+        assert_eq!(json["status"], "ok");
+        let steps = json["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 2);
+        assert!(
+            steps
+                .iter()
+                .all(|step| step["status"] == "ok" && step.get("evidence").is_none())
+        );
+        let transcript = json["transcript"].as_str().unwrap();
+        assert!(transcript.contains("> AT+QIACT=1"));
+        assert!(transcript.contains(last), "{transcript}");
+        assert!(!transcript.contains("Evidence:"));
+        assert!(!transcript.contains("> AT\n"));
     }
 }
 
@@ -1075,8 +1159,9 @@ fn selected_candidate_providers_use_their_own_confirmation() {
     let presets = builtins();
     let sequences = sequence_builtins();
     let mut args = sequence_run_args("sms-read-message");
-    for yes in [false, true] {
+    for (yes, allow_unknown) in [(false, false), (true, false), (true, true)] {
         args.yes = yes;
+        args.allow_unknown = allow_unknown;
         let mut prompt = TestConfirmationPrompt {
             allow: true,
             ..Default::default()
@@ -1526,11 +1611,13 @@ fn sequence_lookup_error_points_to_the_exact_loaded_name_list() {
 }
 
 // Command, --yes, --allow-unknown, and the required interactive token.
-const AUTHORIZATION_CASES: [(&str, bool, bool, Option<&str>); 6] = [
+const AUTHORIZATION_CASES: [(&str, bool, bool, Option<&str>); 8] = [
     ("AT", false, false, None),
     ("AT", true, false, None),
+    ("AT+CCLK?", true, true, None),
     ("AT+CMEE=2", false, false, Some("run")),
     ("AT+CMEE=2", true, false, None),
+    ("AT+CMEE=2", true, true, None),
     ("AT+VENDOR?", false, false, Some("unknown")),
     ("AT+VENDOR?", true, true, None),
 ];
@@ -1543,6 +1630,8 @@ fn clock_and_quectel_diagnostics_match_direct_send_authorization() {
     })
     .unwrap();
     for (name, reply, needs_confirmation) in [
+        ("band-scan-rssi-on-quectel", "", true),
+        ("band-scan-rssi-off-quectel", "", true),
         ("modem-clock", "+CCLK: \"26/12/13,12:00:00+36\"\r\n", false),
         ("dns-cache-quectel", "+QICFG: \"dns/cache\",0\r\n", true),
         ("dns-cache-quectel", "+QICFG: \"dns/cache\",1\r\n", true),
@@ -1632,6 +1721,10 @@ fn file_preset_review_and_source_appear_only_at_interactive_confirmation() {
             json["execution_review"]["assessment"],
             preset.review.assessment.to_string()
         );
+        assert_eq!(
+            json["execution_review"]["confirmation_required"],
+            preset.review.confirmation_required
+        );
         assert_eq!(json["masked"], true);
     }
 }
@@ -1641,8 +1734,15 @@ fn restart_modem_shows_the_effects_only_before_approval_and_keeps_the_result() {
     let presets = builtins();
     let preset = find_preset(&presets, "restart-modem").unwrap();
     let mut args = preset_run_args(&preset.name);
-    for (yes, json) in [(false, false), (true, false), (true, true)] {
+    for (yes, allow_unknown, json) in [
+        (false, false, false),
+        (true, false, false),
+        (true, false, true),
+        (true, true, false),
+        (true, true, true),
+    ] {
         args.yes = yes;
+        args.allow_unknown = allow_unknown;
         args.json = json;
         for (response, success) in [("\r\nOK\r\n", true), ("\r\nERROR\r\n", false)] {
             let mut prompt = TestConfirmationPrompt {
@@ -2115,25 +2215,58 @@ fn send_yes_bypasses_known_interactive_confirmation() {
 
 #[test]
 fn allow_unknown_without_yes_is_rejected_before_transport_access() {
-    let mut args = send_args("AT+VENDOR=1");
-    args.allow_unknown = true;
-    let transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());
-
-    let error = execute_send_with_transport(&args, transport).unwrap_err();
-
-    assert!(matches!(error, AtctlError::AllowUnknownRequiresYes));
+    for command in ["AT+VENDOR=1", "AT+CCLK?", "AT+CFUN=1,1"] {
+        let mut args = send_args(command);
+        args.allow_unknown = true;
+        let error = execute_send_with_transport(&args, FailingOpenTransport).unwrap_err();
+        assert!(matches!(error, AtctlError::AllowUnknownRequiresYes));
+    }
 }
 
 #[test]
-fn allow_unknown_is_rejected_for_known_operation() {
-    let mut args = send_args("AT");
+fn additive_approval_preserves_the_known_operation_and_review() {
+    for (command, requires_confirmation) in [("AT+CCLK?", false), ("AT+CFUN=1,1", true)] {
+        let cli =
+            Cli::try_parse_from(["atctl", "send", command, "--yes", "--allow-unknown"]).unwrap();
+        let Command::Send(args) = cli.command else {
+            panic!("expected send command");
+        };
+        let mut prompt = TestConfirmationPrompt::default();
+        let transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());
+        let execution = execute_send_with_confirmation(&args, transport, &mut prompt).unwrap();
+
+        assert_eq!(prompt.calls, 0);
+        assert_eq!(execution.status, AtStatus::Ok);
+        assert_eq!(execution.review, review_direct_command(command));
+        let json: serde_json::Value =
+            serde_json::from_str(&format_send_output(&execution, true).unwrap()).unwrap();
+        assert_eq!(json["operation"]["command"], command);
+        assert_eq!(json["execution_review"]["assessment"], "known");
+        assert_eq!(
+            json["execution_review"]["confirmation_required"],
+            requires_confirmation
+        );
+    }
+}
+
+#[test]
+fn additive_approval_cannot_authorize_a_substituted_command() {
+    let mut args = send_args("AT+CFUN=1,1");
     args.yes = true;
     args.allow_unknown = true;
-    let transport = MockTransport::with_response(b"\r\nOK\r\n".to_vec());
-
-    let error = execute_send_with_transport(&args, transport).unwrap_err();
-
-    assert!(matches!(error, AtctlError::AllowUnknownNotApplicable));
+    let error = execute_command_with_confirmation(
+        &args,
+        MockTransport::default(),
+        &mut TestConfirmationPrompt::default(),
+        review_direct_command("AT+CCLK?"),
+        ExecutionSurface::Cli,
+        OperationIdentity::command("AT+CCLK?"),
+    )
+    .unwrap_err();
+    assert!(matches!(
+        error,
+        AtctlError::OperationOutsideReviewedBoundary { .. }
+    ));
 }
 
 #[test]
