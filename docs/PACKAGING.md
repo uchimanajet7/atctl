@@ -166,7 +166,7 @@ Release notes:
   migration, and release-review rules in
   [DEVELOPMENT.md](DEVELOPMENT.md#changelog-entries).
 - The released-version section heading must include the package version and a
-  `YYYY-MM-DD` publication date, for example `## 0.3.1 - YYYY-MM-DD`. Use the
+  `YYYY-MM-DD` publication date, for example `## 0.4.0 - YYYY-MM-DD`. Use the
   actual date on which the release is published.
 - The release workflow fails before tag or GitHub Release publication when the
   tag version does not match `Cargo.toml` or when `CHANGELOG.md` does not
@@ -187,7 +187,7 @@ GitHub Web UI release operation:
 5. Select the **Release** workflow.
 6. Select **Run workflow**.
 7. Select `main` in the branch selector.
-8. Enter `release_tag`, for example `v0.3.1`.
+8. Enter `release_tag`, for example `v0.4.0`.
 9. Run the workflow.
 
 The workflow first rejects any dispatch whose ref is not `refs/heads/main` in a
@@ -261,7 +261,7 @@ release_output_dir="$(mktemp -d)"
 CARGO_TARGET_DIR="${release_target_dir}" \
   cargo build --release --locked --target aarch64-apple-darwin
 scripts/release/package-release.sh \
-  0.3.1 \
+  0.4.0 \
   aarch64-apple-darwin \
   "${release_target_dir}/aarch64-apple-darwin/release/atctl" \
   "${release_output_dir}"
@@ -318,7 +318,7 @@ repository release archive. Use this review baseline:
 class Atctl < Formula
   desc "CLI/TUI AT command controller for USB cellular modems"
   homepage "https://github.com/uchimanajet7/atctl"
-  url "https://github.com/uchimanajet7/atctl/archive/refs/tags/v0.3.1.tar.gz"
+  url "https://github.com/uchimanajet7/atctl/archive/refs/tags/v0.4.0.tar.gz"
   sha256 "<source archive sha256>"
   license "MIT"
 
@@ -447,7 +447,7 @@ The source release workflow does not update the Homebrew tap.
 After the source release is available, start the update in the Homebrew tap.
 
 1. Run [Update Formula PR](https://github.com/uchimanajet7/homebrew-atctl/actions/workflows/update-formula-pr.yml)
-   from `main` with the released source tag, for example `v0.3.1`. Leave
+   from `main` with the released source tag, for example `v0.4.0`. Leave
    **Publish bottles after Formula CI succeeds** checked to publish bottles.
 2. Inspect `Formula/atctl.rb` at the generated pull request's head commit.
    Verify the tagged source archive URL and its SHA-256. The Formula targets

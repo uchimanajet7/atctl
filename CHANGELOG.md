@@ -4,39 +4,61 @@ Notable changes to `atctl` are documented here for users and source builders.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 
-## Unreleased
+## 0.4.0 - 2026-12-16
 
 ### Added
 
-- [Compare LTE signals by carrier](examples/compare-lte-signals-by-carrier/README.md)
-  with a local HTML viewer and synthetic records, or collect your own scans
-  on a Mac with SORACOM Onyx. The source example supports optional
-  [periodic PING, NTP, DNS or numbered TCP messages](examples/compare-lte-signals-by-carrier/README.md#optional-traffic-during-a-series)
-  during a series.
-- [Include or omit RSSI in Quectel LTE scans](docs/PRESETS.md#include-rssi-in-quectel-lte-scans)
-  with the independent `band-scan-rssi-on-quectel` and
+- Read the modem's real-time clock without a network request using the
+  built-in `modem-clock` preset (`AT+CCLK?`).
+- Resolve a hostname with the selected PDP context's DNS servers in the CLI
+  or TUI. The [Quectel and SORACOM Sequence files](https://github.com/uchimanajet7/atctl/blob/v0.4.0/docs/PRESETS.md#dns-and-ntp-sequences)
+  provide `quectel-dns-check` for a hostname you supply and
+  `soracom-dns-check` for `ntp.soracom.io`.
+- Check NTP time without setting the modem clock. `quectel-ntp-check` accepts
+  a host and port. `soracom-ntp-check` queries `100.127.0.123:123` directly.
+- Check whether DNS caching is enabled with `dns-cache-quectel` and read
+  the DNS servers for PDP context 1 with `dns-servers-cid1-quectel`.
+  Both are [Quectel file presets](https://github.com/uchimanajet7/atctl/blob/v0.4.0/docs/PRESETS.md#dns-and-clock-checks).
+- Set the DNS servers for context 1 to Cloudflare (`1.1.1.1`) and Google
+  (`8.8.8.8`) with the separate `set-dns-cloudflare-google-cid1-quectel` preset.
+- Read the [last Quectel TCP/IP error](https://github.com/uchimanajet7/atctl/blob/v0.4.0/docs/TROUBLESHOOTING.md#quectel-tcpip-errors)
+  with `tcpip-last-error-quectel` before sending another TCP/IP command.
+- [Include or omit RSSI in subsequent Quectel LTE scans](https://github.com/uchimanajet7/atctl/blob/v0.4.0/docs/PRESETS.md#include-rssi-in-quectel-lte-scans)
+  with the separate `band-scan-rssi-on-quectel` and
   `band-scan-rssi-off-quectel` file presets.
-- Read the modem's real-time clock with the built-in `modem-clock` preset.
-- Check whether DNS caching is enabled with [`dns-cache-quectel`](docs/PRESETS.md#check-the-dns-cache-setting)
-  in `examples/presets/quectel.toml`.
-- Load `examples/presets/quectel.toml` to inspect DNS servers for PDP context 1,
-  explicitly set a Cloudflare/Google pair, or read the last TCP/IP error.
-  See [DNS and clock checks](docs/PRESETS.md#dns-and-clock-checks) before changing DNS.
+- [Compare LTE signals by carrier](https://github.com/uchimanajet7/atctl/blob/v0.4.0/examples/compare-lte-signals-by-carrier/README.md)
+  in a local HTML viewer with synthetic samples or your own recordings.
+  Compare strength and quality by time and frequency band, filter by the
+  SIM's operator list and export CSV, TSV or JSON.
+- With SORACOM Onyx on macOS, use the example scripts in the source tree
+  to record one scan or a series (`record-lte-signals`) and optionally
+  save the SIM's operator list (`record-operator-list`).
+- During a series, `record-lte-signals` can send
+  [periodic PING, NTP, DNS or numbered TCP messages](https://github.com/uchimanajet7/atctl/blob/v0.4.0/examples/compare-lte-signals-by-carrier/README.md#optional-traffic-during-a-series).
+  Add `--scan-after-send` to scan as soon as the modem confirms it is idle
+  after each successful exchange, keeping the regular schedule.
+- `record-lte-signals` counts an `AT+QOPS` reply containing only `OK` as a
+  missing measurement and stops the series after one by default. Use
+  `--stop-after-empty` to set the consecutive limit. Restarting the modem
+  requires a separate `restart-modem` command and confirmation.
 
 ### Changed
 
-- `AT+CCLK?` is now a known read and needs no confirmation. Existing scripts
-  using `--yes --allow-unknown` can keep both flags.
-- `send`, `preset run`, and `sequence run` now accept `--yes --allow-unknown`
-  for known operations too. **The pair now approves known state changes,
-  including restarts.** Check scripts that relied on rejection before running
-  them. See the [approval table](docs/SAFETY.md#direct-send-policy).
+- **Breaking:** Scripts that relied on `--yes --allow-unknown` rejecting
+  known operations must now check the intended operation before passing
+  both flags. In `send`, `preset run` and `sequence run`, the pair also
+  [approves known state changes](https://github.com/uchimanajet7/atctl/blob/v0.4.0/docs/SAFETY.md#direct-send-policy),
+  including modem restarts. `--allow-unknown` still requires `--yes`.
+- `AT+CCLK?` is now a known read and needs no confirmation in the CLI, TUI
+  or PTY bridge. Scripts already using `--yes --allow-unknown` for this
+  query can keep both flags.
 
 ### Fixed
 
-- Quectel and SORACOM ping, NTP and DNS Sequences now wait for the final
-  counters, full timestamp or all reported addresses across USB reads. This
-  keeps delayed replies out of the next command in the CLI and TUI.
+- In the CLI and TUI, the Quectel and SORACOM Sequences now wait for full
+  results even when USB delivers them in parts. PING checks require final
+  counters with at least one reply, NTP checks require a complete timestamp
+  and DNS checks wait for every reported address.
 
 ## 0.3.1 - 2026-12-13
 
