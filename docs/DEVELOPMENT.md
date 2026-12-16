@@ -558,8 +558,7 @@ The workflow has no path filter, so the **Rust quality gate** check reports for
 every pull request, including documentation-only changes. It installs the
 project's `libusb` and `pkgconf` build prerequisites, verifies that the runner
 architecture is `arm64`, and then runs the commands from [Format and
-Lint](#format-and-lint). A separate step runs the hardware-free
-[LTE comparison example checks](#lte-comparison-example) in the same job.
+Lint](#format-and-lint).
 
 Review the reported **Rust quality gate** result and correct failed runs before
 release. The release workflow independently runs the same gate and stops
