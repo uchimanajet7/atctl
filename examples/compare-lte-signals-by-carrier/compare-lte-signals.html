@@ -3,159 +3,331 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>4Gの電波をキャリア別に比較する | SORACOM Onyx</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
 <style>
-:root{color-scheme:light;--ink:#182c34;--muted:#485e67;--line:#cbd7d9;--soft:#f3f7f7;--accent:#00645d;--tint:#eaf5f1;font:16px/1.6 "Hiragino Sans","Hiragino Kaku Gothic ProN",Meiryo,system-ui,sans-serif;color:var(--ink);background:#fff}
-*{box-sizing:border-box}body{margin:0;border-top:5px solid var(--accent)}main{max-width:1220px;margin:auto;padding:clamp(20px,4vw,48px) clamp(16px,4vw,54px) 4rem}h1,h2,h3,p,figure,fieldset{margin:0}h1{font-size:clamp(1.65rem,3.8vw,2.4rem);letter-spacing:.015em;line-height:1.25}h2{font-size:1.38rem;line-height:1.4}h3,legend,figcaption{font-size:1rem;font-weight:700}strong,b{font-weight:700}button,input,select{font:inherit;color:inherit}button,select,input[type=date],input[type=time]{border:1px solid #84999e;border-radius:5px;background:#fff;padding:.38rem .65rem;min-height:40px}button,summary,select,input[type=radio]{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:hover:enabled{background:var(--soft)}button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:650}button.primary:hover{background:#004e49}button.link{color:var(--accent);background:transparent;border:0;text-decoration:underline;text-underline-offset:3px;padding:.1rem .15rem;min-height:32px}summary{color:var(--accent);font-weight:650;width:fit-content;padding:.25rem 0}a{color:var(--accent)}:focus-visible{outline:3px solid #185eac;outline-offset:3px}[hidden]{display:none!important}.muted,.note,.counts,.meta{color:var(--muted)}.note,.counts,.meta{font-size:.9rem}.subtitle{margin:.45rem 0 1.1rem;color:var(--muted)}.toolrow,.row,.section-head{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1rem}.toolrow{margin:.7rem 0}.conditions{padding:1rem 0 .8rem;border-bottom:1px solid var(--line)}.conditions>*,.pair-body>*{margin-bottom:.55rem}fieldset{padding:0;border:0;min-width:0}legend{margin-bottom:.3rem}.choices{display:flex;gap:.3rem 1.1rem;flex-wrap:wrap}.choices label{display:inline-flex;align-items:center;gap:.4rem;cursor:pointer;min-height:38px}.choices input{accent-color:var(--accent);width:1.1rem;height:1.1rem;margin:0}.range label,.pair-body label,.raw-controls label{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem;font-size:.88rem;font-weight:600}.range,.raw-controls{align-items:flex-end}.meta{overflow-wrap:anywhere}.warn{border-inline-start:3px solid #a45109;background:#fff5e5;color:#763808;padding:.5rem .8rem;white-space:pre-line}.status{color:var(--ink);font-variant-numeric:tabular-nums}.decision{padding:.85rem 1rem;border-inline-start:3px solid var(--accent);background:var(--tint);margin:.65rem 0}.decision strong{font-size:1.07rem}.decision p+p,.pair-body p+p{margin-top:.25rem}section{margin-top:1.75rem}.section-head{justify-content:space-between;margin-bottom:.4rem}.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:5px;max-width:100%}table{width:100%;border-collapse:collapse;font-size:.91rem;font-variant-numeric:tabular-nums}caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}th,td{text-align:left;white-space:nowrap;padding:.44rem .7rem;border-bottom:1px solid #dde5e7}thead th{background:var(--soft);color:#324a53;font-size:.83rem}tbody tr:last-child>*{border-bottom:0}tbody th{font-weight:600}tbody tr:hover{background:#f4f9f8}.num{text-align:right}.code{font-size:.83rem;color:var(--muted);margin-inline-start:.45rem;font-variant-numeric:tabular-nums}.pair{margin-top:.65rem}.pair-body{padding:.5rem 0}.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:.85rem;margin-top:.6rem}.plot{border:1px solid var(--line);border-radius:6px;padding:.55rem .7rem}.plot svg{display:block;width:100%;height:auto}.plot text{font:11px system-ui,sans-serif;fill:#3d535a}.gridline{stroke:#d2dedf;stroke-width:1}.trace{fill:none;stroke:var(--accent);stroke-width:2}.point{fill:var(--accent);cursor:pointer}.sample:focus-visible .point,.point:focus,.point:hover{stroke:#153e69;stroke-width:2}.hit{fill:transparent;cursor:pointer}.raw-controls,.pager{margin:.55rem 0}.pager{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}.zero{padding:.65rem 0;color:var(--muted)}.issue-list{margin:.3rem 0;color:var(--muted)}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.skip{position:absolute;left:-9999px}.skip:focus{left:1rem;top:.3rem;background:white;padding:.4rem;z-index:2}#raw-section{scroll-margin-top:1rem}input[type=file]{display:none}
+:root{
+  color-scheme:light;
+  --ink:#1e1d21;
+  --muted:#485e67;
+  --line:#cbd7d9;
+  --celeste:#34cdd7;
+  --accent:#005f65;
+  --accent-hover:#023f43;
+  --tint:#d7f8fa;
+  --soft:#edfdfe;
+  font:16px/1.6 "Hiragino Sans","Hiragino Kaku Gothic ProN",Meiryo,system-ui,sans-serif;
+  color:var(--ink);
+  background:#fff;
+}
+*{box-sizing:border-box}
+body{margin:0;border-top:5px solid var(--celeste)}
+main{max-width:1220px;margin:auto;padding:clamp(20px,4vw,48px) clamp(16px,4vw,54px) 4rem}
+h1,h2,h3,p,figure,fieldset{margin:0}
+h1{display:flex;align-items:flex-start;gap:.35em;font-size:clamp(1.65rem,3.8vw,2.4rem);letter-spacing:.015em;line-height:1.25}
+h1 img{flex:none;width:1em;height:1em;margin-top:.125em}
+h1 span{min-width:0;text-wrap:balance}
+h2{font-size:1.38rem;line-height:1.4}
+h3,legend,figcaption{font-size:1rem;font-weight:700}
+strong,b{font-weight:700}
+button,input,select{font:inherit;color:inherit}
+button,select,input[type=date],input[type=time]{border:1px solid var(--accent);border-radius:5px;background:#fff;padding:.38rem .65rem;min-height:40px}
+button,summary,select,input[type=radio]{cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+button:hover:enabled{background:var(--tint)}
+button.primary{background:var(--celeste);color:var(--ink);font-weight:650}
+button.primary:hover:enabled{background:var(--accent-hover);color:#fff}
+button.link{color:var(--accent);background:transparent;border:0;text-decoration:underline;text-underline-offset:3px;padding:.1rem .15rem;min-height:32px}
+summary{color:var(--accent);font-weight:650;width:fit-content;padding:.25rem 0}
+a{color:var(--accent)}
+a:hover,summary:hover,button.link:enabled:hover{color:var(--accent-hover)}
+:focus-visible{outline:3px solid var(--accent-hover);outline-offset:3px}
+[hidden]{display:none!important}
+.muted,.note,.counts,.meta{color:var(--muted)}
+.note,.counts,.meta{font-size:.9rem}
+.subtitle{margin:.45rem 0 1.1rem;color:var(--muted)}
+.toolrow,.row,.section-head{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1rem}
+.toolrow{margin:.7rem 0}
+.conditions{padding:1rem 0 .8rem;border-bottom:1px solid var(--line)}
+.conditions>*,.pair-body>*{margin-bottom:.55rem}
+fieldset{padding:0;border:0;min-width:0}
+legend{margin-bottom:.3rem}
+.choices{display:flex;gap:.3rem 1.1rem;flex-wrap:wrap}
+.choices label{display:inline-flex;align-items:center;gap:.4rem;cursor:pointer;min-height:38px}
+.choices input{accent-color:var(--accent);width:1.1rem;height:1.1rem;margin:0}
+.range label,.pair-body label,.raw-controls label{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem;font-size:.88rem;font-weight:600}
+.range,.raw-controls{align-items:flex-end}
+.meta{overflow-wrap:anywhere}
+.warn{border-inline-start:3px solid #a45109;background:#fff5e5;color:#763808;padding:.5rem .8rem;white-space:pre-line}
+.status{color:var(--ink);font-variant-numeric:tabular-nums}
+.decision{padding:.85rem 1rem;border-inline-start:3px solid var(--accent);background:var(--tint);margin:.65rem 0}
+.decision strong{font-size:1.07rem}
+.decision p+p,.pair-body p+p{margin-top:.25rem}
+section{margin-top:1.75rem}
+.section-head{justify-content:space-between;margin-bottom:.4rem}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:5px;max-width:100%}
+table{width:100%;border-collapse:collapse;font-size:.91rem;font-variant-numeric:tabular-nums}
+caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+th,td{text-align:left;white-space:nowrap;padding:.44rem .7rem;border-bottom:1px solid #dde5e7}
+thead th{background:var(--soft);color:var(--ink);font-size:.83rem}
+tbody tr:last-child>*{border-bottom:0}
+tbody th{font-weight:600}
+tbody tr:hover,tbody tr:focus-within{background:var(--tint)}
+.num{text-align:right}
+.code{font-size:.83rem;color:var(--muted);margin-inline-start:.45rem;font-variant-numeric:tabular-nums}
+.pair{margin-top:.65rem}
+.pair-body{padding:.5rem 0}
+.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:.85rem;margin-top:.6rem}
+.plot{border:1px solid var(--line);border-radius:6px;padding:.55rem .7rem}
+.plot svg{display:block;width:100%;height:auto}
+.plot text{font:11px system-ui,sans-serif;fill:#3d535a}
+.gridline{stroke:#d2dedf;stroke-width:1}
+.trace{fill:none;stroke:var(--accent);stroke-width:2}
+.point{fill:var(--accent);cursor:pointer}
+.sample:focus-visible .point,.sample:hover .point{fill:var(--celeste);stroke:var(--accent-hover);stroke-width:2}
+.hit{fill:transparent;cursor:pointer}
+.raw-controls,.pager{margin:.55rem 0}
+.pager{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.zero{padding:.65rem 0;color:var(--muted)}
+.issue-list{margin:.3rem 0;color:var(--muted)}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.skip{position:absolute;left:-9999px}
+.skip:focus{left:1rem;top:.3rem;background:white;padding:.4rem;z-index:2}
+#raw-section{scroll-margin-top:1rem}
+input[type=file]{display:none}
 @media(max-width:620px){main{padding-top:1.4rem}.choices{display:grid;gap:0}.toolrow{gap:.5rem}.plot{padding:.6rem}.section-head{align-items:baseline}.range{gap:.5rem}.range label{width:calc(50% - .4rem)}.range input{max-width:100%;width:100%}.raw-controls label{max-width:100%}select{max-width:100%}}
-.import-zone{position:relative;display:grid;justify-items:center;align-content:center;gap:.75rem;min-height:148px;margin:.9rem 0 .65rem;padding:1.25rem;text-align:center;background:#f3f7f6;border:2px solid #718681;border-radius:9px}
-.import-zone.dragging{background:#def4ed;border-color:#006357;box-shadow:inset 0 0 0 3px #006357}
-#drop-label{min-block-size:3.2em;align-content:center;font-weight:650;font-size:1.05rem}
-.picker{position:relative}.picker button{min-height:44px}
-#pick-menu{position:absolute;top:calc(100% + .25rem);left:50%;transform:translateX(-50%);min-width:100%;white-space:nowrap;background:#fff;border:1px solid #718681;border-radius:5px;padding:.3rem;box-shadow:0 4px 14px #182c3420;z-index:3}
-#pick-menu button{display:block;width:100%;border:0;text-align:left}
-.import-info{margin:.45rem 0;overflow-wrap:anywhere}
-.section-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
-.section-actions button{min-height:36px;font-size:.88rem}
+.plot figcaption .note{display:block;font-weight:400;overflow-wrap:anywhere}
+.import-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.7rem;min-height:148px;margin:.9rem 0 .65rem;padding:1.25rem;text-align:center;background:var(--soft);border:2px solid var(--accent);border-radius:9px}
+.import-zone.compact{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;min-height:0;padding:.45rem 0;margin:.6rem 0 0;background:transparent;border:0;text-align:left}
+.import-zone.compact .import-info{flex:1 1 16rem}
+#drop-label{font-weight:650;font-size:1.05rem}
+#drop-overlay{position:fixed;inset:0;z-index:5;pointer-events:none;display:grid;place-items:center;padding:1rem;background:var(--soft);background:color-mix(in srgb,var(--soft) 93%,transparent);text-align:center;font-size:1.35rem;font-weight:700;color:var(--accent);border:5px solid var(--accent)}
+.picker{display:flex;flex-wrap:wrap;justify-content:center;gap:.75rem;min-width:0;max-width:100%}
+.picker button{min-height:44px;max-width:100%;font-weight:650}
+.picker button:not(.primary){color:var(--accent)}
+@media(max-width:420px){.picker,.picker button{width:100%}}
+#message,.conditions,.section-head,.source-details,.pair-body,.plot{overflow-wrap:anywhere}
+#exclusion-notice{margin:.6rem 0;white-space:normal;overflow-wrap:anywhere}
+#exclusion-notice p{margin-top:.3rem}
+#exclusion-notice summary{color:inherit;text-decoration:underline;text-underline-offset:3px}
+#exclusion-notice button{min-height:44px}
+#raw .flag{color:#763808;text-align:center;font-weight:700}
+.import-info{overflow-wrap:anywhere;min-width:0}
+.section-actions{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;max-width:100%}
+.section-actions button{min-height:40px;font-size:.9rem}
+.section-actions .counts{font-variant-numeric:tabular-nums;margin-right:.25rem}
 .source-details{margin:.5rem 0 .75rem}.source-details summary{min-height:36px}
-.source-details .row{margin:.5rem 0}.source-details select,#snapshot-choice select{max-width:100%}
-.preparation{margin:.3rem 0 .7rem}
-#source-manager select,#site-select{min-width:0;max-width:100%}
-#source-manager .row label,#site-choice label{min-width:0;max-width:100%;flex:1 1 20rem}
-#source-manager .row select{width:100%}
-#source-manager,#site-choice{margin:.6rem 0}
+.source-details .row{margin:.5rem 0}
+.row>*,.row label,.conditions label,.plot,select{min-width:0;max-width:100%}
+#snapshot-choice label,#operator-choice label{display:grid;gap:.2rem}
+#source-manager,#open-operators,#reset-conditions{min-height:44px}
+#source-tools{border-block:1px solid var(--line);padding:.6rem 0}
+#source-tools label{flex:1 1 20rem}#source-tools select{width:100%}
+#period summary,.source-details summary,.pair summary{padding:.55rem 0}
+.conditions{border-block:1px solid var(--line);padding-block:.65rem;margin-top:.65rem}
+.conditions h2,.conditions .section-head,.conditions #period{margin-bottom:0}
+.condition-info{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:baseline}
+.conditions #period-label{color:var(--muted);font-weight:400;margin-left:.6rem}
+.conditions>.row:last-child{margin-bottom:0}
+#period .range{padding-block:.45rem}
+#export-feedback{flex:1 1 100%;max-width:32rem}
+#coverage{font-variant-numeric:tabular-nums}
+#method{margin:.25rem 0 .65rem}
+#comparison{table-layout:fixed}#comparison th{white-space:normal;overflow-wrap:anywhere}
+#comparison th:first-child{width:24%}#comparison th:nth-child(2){width:14%}
+#comparison tbody th .code{display:inline-block}
+#comparison th:nth-child(2),#comparison .observation{padding-inline:.25rem}
+#comparison .observation{overflow-wrap:normal}
+#raw thead th,#bands thead th{vertical-align:bottom}
+#comparison th small{display:block;font-size:.78rem;font-weight:400}
+#comparison td{white-space:normal;overflow-wrap:anywhere}
+#comparison .observation{font-weight:500;white-space:normal}
+#comparison .num{font-variant-numeric:tabular-nums}
+#comparison th,#comparison td{padding:.65rem clamp(.28rem,1vw,.85rem)}
+#comparison .median{font-weight:700}
+#comparison .mobile-field{display:none}
+#network-details .scroll,.pair-body .scroll,#pair-times .scroll{margin-top:.4rem}
+#pair-times .scroll{max-height:25rem;overflow:auto}
+#pair-times thead th,.scroll thead th{position:sticky;top:0;z-index:1}
+#pair-times table,#pair-tables table{min-width:34rem}
+#pair-times th:first-child,#pair-tables th:first-child{width:11rem}
+#pair-times td:last-child{white-space:normal;overflow-wrap:anywhere}
+#pair-tables th:nth-child(3){width:4.5rem}
+#pair-times th,.pair-body thead th{white-space:normal;overflow-wrap:anywhere}
+#pair-times tbody th{white-space:nowrap}
+.plot figcaption{display:flex;align-items:baseline;justify-content:space-between;gap:.15rem .55rem;flex-wrap:wrap}
+.scroll{background:linear-gradient(to left,white 65%,transparent) right/2.5rem 100% no-repeat local,linear-gradient(to left,#1e1d2124,transparent) right/1rem 100% no-repeat scroll}
+.scroll:focus-visible{outline-offset:1px}
+#raw-section,.result-anchor{scroll-margin-top:1rem}
+#raw-section .pager{justify-content:center}
+@media(max-width:680px){
+  #comparison{display:block}
+  #comparison thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #comparison tbody{display:block}
+  #comparison tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.15rem .7rem;padding:.6rem;border-bottom:1px solid var(--line)}
+  #comparison tr:last-child{border-bottom:0}
+  #comparison tbody th,#comparison tbody td{width:auto;border:0;padding:.1rem 0}
+  #comparison tbody th:first-child{width:auto;align-self:center}
+  #comparison .mobile-field{display:block;font-size:.77rem;color:var(--muted);font-weight:400}
+  #comparison tbody td.num{font-size:1rem;text-align:left}
+  #comparison tbody td.observation{text-align:right;white-space:normal}
+  .conditions #period-label{display:block;margin-left:1rem}
+  .section-actions .counts{flex:1 1 100%}
+}
+#operator-hint{max-width:100%;text-wrap:balance}
+#no-records{margin-top:2rem;overflow-wrap:anywhere}
+#no-records h2{font-size:1.2rem}
+#no-records h3{margin-top:1rem;margin-bottom:.2rem}
+#measurement-guide{display:inline-block;max-width:100%;text-wrap:balance;text-underline-offset:.16em}
+#site-select{min-width:0;max-width:100%}
+#site-choice label{min-width:0;max-width:100%;flex:1 1 20rem}
+#site-choice{margin:.35rem 0}
 #gap-list{max-height:14rem;overflow:auto}
-.preparation code{overflow-wrap:anywhere;white-space:pre-wrap}
-.preparation pre{white-space:pre-wrap;overflow-wrap:anywhere}
-.preparation table{margin:.45rem 0 1rem;table-layout:fixed}
-.preparation caption{position:static;text-align:left;width:auto;height:auto;clip-path:none;font-weight:700}
-.preparation th,.preparation td{white-space:normal;overflow-wrap:anywhere;vertical-align:top}
-.preparation th:first-child{width:22%}
-.preparation th:nth-child(2){width:39%}
-@media(max-width:620px){.preparation th,.preparation td{padding:.4rem .25rem}}
 #site-note,#export-feedback{overflow-wrap:anywhere}
 @media(max-width:620px){.import-zone{padding:1rem .55rem}.section-actions{gap:.35rem}}
 </style></head><body>
 <main>
 <header>
-  <h1>4Gの電波をキャリア別に比較する</h1>
-  <p class="subtitle" id="intro">SORACOM Onyxの測定記録を開くと、測定した場所でどのキャリアの電波が強かったか、受信品質はどうだったかを、時間帯や周波数帯ごとに比較できます。</p>
+  <h1>
+    <img src="./favicon.svg" alt="">
+    <span>4Gの電波をキャリア別に比較する</span>
+  </h1>
+  <p class="subtitle" id="intro">測定記録から、どのキャリアの電波が強く、安定して届いていたかを比較できます。</p>
 </header>
-<div id="drop-zone" class="import-zone" role="group" aria-labelledby="drop-label">
-  <p id="drop-label">測定記録（JSON）または記録フォルダーを、この枠内にドロップしてください。<br>複数まとめて開けます。</p>
+<div id="drop-overlay" hidden>ここで離すと記録を開きます</div>
+<div id="drop-zone" class="import-zone" role="group" aria-label="測定記録の読み込み" aria-describedby="import-hint operator-hint">
+  <p id="drop-label">測定記録やフォルダーをドロップ</p>
+  <p id="files" class="import-info meta" role="status" hidden></p>
   <div class="picker">
-    <button type="button" id="open-picker" class="primary" aria-haspopup="menu" aria-controls="pick-menu" aria-expanded="false">記録を開く <span aria-hidden="true">▾</span></button>
-    <div id="pick-menu" role="menu" aria-labelledby="open-picker" hidden>
-      <button type="button" role="menuitem" tabindex="-1" id="pick-files">ファイルを選択…</button>
-      <button type="button" role="menuitem" tabindex="-1" id="pick-folder">フォルダーを選択…</button>
-    </div>
+    <button type="button" id="pick-files">ファイルを選択…</button>
+    <button type="button" id="pick-folder" class="primary">フォルダーを選択…</button>
+    <button type="button" id="source-manager" aria-expanded="false" aria-controls="source-tools" hidden>記録を管理</button>
   </div>
+  <p id="import-hint" class="note">JSON形式・複数選択できます</p>
+  <p id="operator-hint" class="note">SIMの事業者一覧も開くと、照会時に利用可能または登録中だったキャリアに絞れます。</p>
   <input id="json-files" type="file" multiple accept=".json,application/json" aria-label="JSONファイル">
   <input id="json-folder" type="file" webkitdirectory aria-label="記録フォルダー">
 </div>
-<p class="note" id="operator-hint">SIMの事業者一覧も開くと、照会時に利用可能または登録中だった候補に絞れます。</p>
-<details class="preparation" id="preparation"><summary>Onyxで測定記録を作る手順</summary>
-  <p>モデムを使わずに試すには、このHTMLと同じ場所にある <code>sample-data</code> フォルダーを上の枠にドロップします。架空の3社のうち、最初は照会時に利用可能な1社が表示されます。3社を比べるには「測定で見つかったすべて」を選びます。</p>
-  <ol>
-    <li>収集には Apple Silicon Mac、macOS 12 以降と <a href="../../docs/INSTALL.md" target="_blank" rel="noopener noreferrer">atctl</a> を使用します。Homebrew を使う場合は <code>brew install uchimanajet7/atctl/atctl</code> で導入します。各スクリプトは起動時に使用中のバージョン（<code>atctl --version</code>）を表示し、送信前に操作の定義と承認条件を確認します。追加許可に対応した atctl では、走査や走査設定が既知の操作になっても測定コマンドの引数はそのまま使えます。保存済みの記録の比較には、このHTMLだけで十分です。</li>
-    <li>Onyx を接続し、Mac がUSB接続の許可を求めたら対象を確認します。ターミナルで <code>atctl devices</code> を実行し、<code>EG25-G</code> の行とその下のメーカー名（Quectel）・製品名（EG25-G）を確認します。
-      <ul>
-        <li>候補が1台なら、各スクリプトが自動で選びます。</li>
-        <li>複数台ある場合や前回とUSB番号が違う場合は、対象行の <code>bus</code> と <code>address</code> の値を使い、測定・事業者一覧・再起動の各コマンドの末尾に <code>--bus 番号 --address 番号</code> を付けます。</li>
-        <li>見つからない場合は接続とMacの許可を確認し、<code>atctl devices</code> を再実行してください。USB接続だけを調べるには <code>atctl devices --all-usb</code> を使います。</li>
-      </ul>
-    </li>
-    <li>ターミナルに <code>cd </code> と空白まで入力し、プロジェクト内の <code>examples/compare-lte-signals-by-carrier</code> をFinderからドラッグしてReturnを押します。各スクリプトはリポジトリ内の <a href="../presets/quectel.toml">Quectelプリセット</a> を直接読み込みます。</li>
-    <li>地点ごとに空の記録フォルダーを用意します。フォルダー名が地点名として記録されます。個人情報を含めないでください。<code>records=</code> と入力し、続けてフォルダーをドラッグしてReturnを押します。同じ地点の測定は同じフォルダーを使います。</li>
-    <li>測定・事業者一覧の取得・再起動中は、画面の自動消灯とMac本体のアイドルスリープを防ぎます。MacBookの蓋は開けておいてください。<code>./record-lte-signals --output-dir "$records"</code> で1回測定します。単発・定期とも、必要に応じて走査を4G全バンドに設定し、開始時に1回、RSSI出力を有効にします。終了時にこれらの設定は戻しません。</li>
-    <li>端末に保存先が表示されたら、この画面でそのフォルダーを開きます。Chromeが確認を表示した場合は、選んだフォルダー名を確認して続行します。</li>
-  </ol>
-  <p>定期測定では間隔と期間を秒数で指定します。同じターミナルで1行ずつ実行し、最初の2行で表示される質問に秒数を入力します。</p>
-  <pre><code>read 'interval?測定間隔（秒）: '
-read 'duration?収集期間（秒）: '
-./record-lte-signals --output-dir "$records" --interval-seconds "$interval" --duration-seconds "$duration"</code></pre>
-  <p><strong>電波測定中に通信も試す場合</strong>は、定期測定のコマンドの末尾に次のうち1つだけを加えます。省略すると電波測定だけを行います。通信には選択したOnyxのSIM回線を使います。</p>
-  <p>定期通信には <a href="../sequences/soracom.toml">プロジェクトのSORACOM Sequence</a> と、分割応答を最後まで受け取れる atctl を使います。同じソースからビルドするには、<a href="../../docs/DEVELOPMENT.md">ビルド環境</a>を用意し、上記のフォルダーで次の2行を実行します。表示された場所がこのプロジェクトの <code>target/debug/atctl</code> であることを確認してください。</p>
-  <pre><code>(cd ../.. &amp;&amp; cargo build --locked) &amp;&amp; export PATH="$PWD/../../target/debug:$PATH"
-command -v atctl</code></pre>
-  <ul>
-    <li><code>--ping-interval-seconds 秒数</code>　<code>pong.soracom.io</code> に1回あたり4要求を送り、受信数と損失数を確認します。</li>
-    <li><code>--ntp-interval-seconds 秒数</code>　<code>100.127.0.123</code> から時刻を取得します。モデムの時計は変更しません。</li>
-    <li><code>--dns-interval-seconds 秒数</code>　設定済みのDNSで <code>ntp.soracom.io</code> を名前解決します。DNS設定は変更せず、NTP要求も送りません。キャッシュが使われると、成功しても回線に通信が発生しないことがあります。</li>
-    <li><code>--tcp-interval-seconds 秒数</code>　<a href="https://users.soracom.io/ja-jp/docs/unified-endpoint/entry-points/" target="_blank" rel="noopener noreferrer">SORACOM Unified Endpoint</a>（<code>unified.soracom.io:23080</code>）へ連番入りのJSONを送ります。SIMグループの<a href="https://users.soracom.io/ja-jp/docs/unified-endpoint/feature/" target="_blank" rel="noopener noreferrer">転送先</a>にも届く場合があります。</li>
-  </ul>
-  <p>例として5分間隔で30分間測定し、開始18分後にNTPを1回実行します。PINGやDNSを試すときは最後の引数名を置き換え、試験ごとに空の記録先を指定してください。</p>
-  <pre><code>./record-lte-signals --output-dir "$records" --interval-seconds 300 --duration-seconds 1800 --ntp-interval-seconds 1080</code></pre>
-  <p>TCPを選ぶ場合は次の例だけを実行します。開始12分後に <code>{"atctl_lte_seq":1}</code>、24分後に <code>{"atctl_lte_seq":2}</code> を送ります。送信番号は起動ごとに1から始まります。本文に測定値やSIM識別情報は含めません。</p>
-  <pre><code>./record-lte-signals --output-dir "$records" --interval-seconds 300 --duration-seconds 1800 --tcp-interval-seconds 720</code></pre>
-  <p>端末とログに送信番号とTCPの確認応答を表示します。転送先での処理結果は各サービスで確認してください。</p>
-  <p>秒数は1以上の整数です。最初の通信は測定開始から指定した間隔が経った時点です。走査と重なる場合は走査を優先し、期間満了時以降は新たに送信しません。必要な場合だけ通信コンテキスト1を有効化します。</p>
-  <p>記録先の <code>collection-events.log</code> で、通信の時刻と結果、その前後の走査結果を確認できます。DNSではキャッシュ設定・件数・TTLも記録します。通信が完了したか確認できない場合や待受を確認できない場合は停止します。走査に通信の応答が混ざった場合は「結果不明」として記録し、測定を停止します。混在した記録は比較表・グラフ・元データから除外します。詳細は <code>atctl/logs/</code> で確認できます。</p>
-  <p>他にデータ通信がなく、実際の通信間隔が回線の無通信タイマーを超えると、次の通信は切断の予防に間に合いません。同じ長さでも満了前に届く保証はありません。タイマーが分かる場合は、それより短い間隔を選んでください。不明な場合も、指定した間隔で送信を試みます。<a href="https://support.soracom.io/hc/en-us/articles/58765553358489-Will-My-IoT-SIM-Session-Timeout-After-a-Certain-Amount-of-Time" target="_blank" rel="noopener noreferrer">SORACOMの無通信タイマー（英語）</a></p>
-  <p>電波走査（<code>AT+QOPS</code>）が <code>OK</code> だけを返すと、既定ではその回を保存して停止します。連続回数は <code>--stop-after-empty 回数</code> で変更できます。タイムアウトや不明な応答でも停止します。履歴とモデムの状態を確認してから再開してください。</p>
-  <p>SIMで候補を絞る場合は <code>./record-operator-list --output-dir "$records"</code> で事業者一覧を記録し、測定記録と一緒に開いてください。照会が終わると、通信方式別の行数と保存先が表示されます。</p>
-  <p><strong>ターミナルで進み具合を確認する</strong></p>
-  <p>時刻と操作の説明に続く括弧内のATコマンドは、スクリプトが扱います。自分で入力する必要はありません。開始の案内に続く結果を確認してください。各スクリプトの <code>--help</code> でも表示の見方を確認できます。</p>
-  <p>測定開始時の表示例（抜粋）</p>
-  <pre><code>11:59:29  走査範囲を4G全バンドに設定します（AT+QOPSCFG="scancontrol",2）。
-11:59:29  走査範囲を再確認します（AT+QOPSCFG="scancontrol"）。
-11:59:29  無線方式を再確認します（AT+QCFG="nwscanmode"）。
-11:59:29  待受状態を再確認します（AT+QENG="servingcell"）。
-11:59:29  4GセルのRSSI出力を有効にします（AT+QOPSCFG="displayrssi",1）。
-11:59:29  測定準備完了　4G全バンド・RSSI出力設定済み・待受中</code></pre>
-  <ul>
-    <li>単発測定では走査の経過時間、結果と保存先を確認します。事業者一覧の照会中や再起動後のUSB待ちでも、経過時間が同じ行で更新されます。</li>
-    <li>走査範囲が設定済みのときは「変更はありません」と表示し、範囲の書き込みを省きます。定期測定の2回目以降は再確認したコマンドをまとめて表示します。</li>
-    <li>保存時の「RSSI」の行数で、実際に値が返ったか確認できます。RSSIがない行も強さと品質を記録します。RSSI出力の設定自体が失敗した場合は走査前に停止します。</li>
-    <li>定期測定では、次の測定時刻・終了予定と、次の操作までの残り時間を表示します。定期通信を指定し、期間内に次の通信があれば、その方式と時刻も表示します。終了予定は測定期間の終わりです。最後の応答と保存を待つ間は処理が続きます。</li>
-    <li>3本とも <code>--progress auto</code> が既定です。毎秒の行更新を止めるには末尾に <code>--progress plain</code> を加えます。標準エラー出力をファイルに保存する場合も行更新はありません。色だけを消すには先頭に <code>NO_COLOR=1</code> を付けます。</li>
-  </ul>
-  <table>
-    <caption>機器の確認と測定</caption>
-    <thead><tr><th scope="col">操作</th><th scope="col">ATコマンド</th><th scope="col">確認する内容</th></tr></thead>
-    <tbody>
-      <tr><th scope="row">機器確認</th><td><code>AT</code>、<code>AT+CGMM</code></td><td>モデムの応答と機種</td></tr>
-      <tr><th scope="row">走査前の確認</th><td><code>AT+QOPSCFG="scancontrol"</code>、<code>AT+QCFG="nwscanmode"</code>、<code>AT+QENG="servingcell"</code></td><td>走査範囲、無線方式、待受状態</td></tr>
-      <tr><th scope="row">4G走査設定</th><td><code>AT+QOPSCFG="scancontrol",2</code></td><td>必要な場合だけ設定し、読み返す</td></tr>
-      <tr><th scope="row">RSSI出力設定</th><td><code>AT+QOPSCFG="displayrssi",1</code></td><td>測定開始時に1回設定</td></tr>
-      <tr><th scope="row">電波測定</th><td><code>AT+QOPS</code></td><td>ネットワーク数、セル数、RSSIの取得行数</td></tr>
-      <tr><th scope="row">SIM確認</th><td><code>AT+CPIN?</code>、<code>AT+QCCID</code></td><td>準備状態と識別情報の応答。番号は表示しない</td></tr>
-      <tr><th scope="row">事業者一覧</th><td><code>AT+COPS=?</code></td><td>絞り込みに使う一覧の行数と保存先</td></tr>
-      <tr><th scope="row">再起動</th><td><code>AT+CFUN=1,1</code></td><td>承認後の受付、USB切断と再検出</td></tr>
-    </tbody>
-  </table>
-  <p>定期通信では開始時に方式と宛先を、終了後に結果と「使用コマンド」を表示します。マスク済みの記録にあるコマンド名を初出順に示し、再照会はまとめます。送信本文は表示しません。「完了未確認」の場合、コマンドの記録だけでは送信の成否は分かりません。</p>
-  <table>
-    <caption>定期通信を選んだ場合</caption>
-    <thead><tr><th scope="col">通信</th><th scope="col">ATコマンド</th><th scope="col">確認する内容</th></tr></thead>
-    <tbody>
-      <tr><th scope="row">共通</th><td><code>AT+QIACT?</code>、<code>AT+QIACT=1</code></td><td>PDPの状態を照会。有効化した場合だけ後者を表示</td></tr>
-      <tr><th scope="row">PING</th><td><code>AT+QPING</code></td><td>送信数・受信数・損失数</td></tr>
-      <tr><th scope="row">NTP</th><td><code>AT+QNTP</code></td><td>取得時刻。モデムの時計は変更しない</td></tr>
-      <tr><th scope="row">DNS</th><td><code>AT+QICFG="dns/cache"</code>、<code>AT+QIDNSGIP</code></td><td>事前のキャッシュ設定照会、解決した件数とTTL</td></tr>
-      <tr><th scope="row">TCP</th><td><code>AT+QIOPEN</code>、<code>AT+QISEND</code>、<code>AT+QIRD</code>、<code>AT+QICLOSE</code></td><td>送信番号、確認応答、バイト数</td></tr>
-    </tbody>
-  </table>
-  <p><strong>測定値がない場合</strong>は <code>collection-events.log</code> で該当回を確認します。端末の「欠測」は比較画面の「セル応答なし」にあたります。「失敗」は画面で「エラー」と「タイムアウト」に分けて集計します。「未実行」は走査前に見送った回、「結果不明」は応答を走査に照合できなかった回です。</p>
-  <p>例えば「待受状態を確認できません（<code>AT+QENG="servingcell"</code>）。」と表示された場合、その回の走査は未実行です。通信を終了し、登録が安定してから再開してください。</p>
-  <p><strong>再起動が必要な場合</strong>はすべての測定を止め、<code>./restart-modem --output-dir "$records"</code> を実行します。通信が一時的に切れます。対象を確認して、<code>再起動しますか？ [y/N]</code> で実行する場合だけ <code>y</code> または <code>yes</code> を入力し、Returnを押してください。<code>n</code>、<code>no</code> または空のままReturnで取り消します。大文字でも同じです。確認中のControl + Cでも取り消せます。ほかの文字では再確認します。受付、USBの切断、再検出を順に確認し、LTEの復帰は待受に戻ってから単発測定で確認します。</p>
-</details>
-<p id="files" class="import-info meta" role="status"></p>
-<div id="site-choice" class="row" hidden><label>比較する地点 <select id="site-select"></select></label></div>
-<p id="site-note" class="meta" hidden></p>
-<details id="source-manager" class="source-details" hidden>
-  <summary>読み込んだ記録を確認・解除</summary>
+<div id="source-tools" hidden>
   <p class="note">画面から外しても、Macの元ファイルは残ります。</p>
   <div class="row"><label>読み込んだ記録<select id="source-select"></select></label>
     <button type="button" id="remove-source">選んだ記録を外す</button>
     <button type="button" id="clear-sources">すべて外す</button></div>
+</div>
+<p class="warn" id="message" role="alert" hidden></p>
+<section id="no-records" aria-labelledby="no-records-title">
+  <h2 id="no-records-title">測定記録がない場合</h2>
+  <h3>モデムなしで試す</h3>
+  <p id="sample-help">付属の <code>sample-data</code> フォルダーを開きます。</p>
+  <h3>自分で測定する</h3>
+  <p><a id="measurement-guide" href="./README-ja.md" target="_blank" rel="noopener noreferrer">Onyxで測定する手順（新しいタブで開きます）<span aria-hidden="true">↗</span></a></p>
+</section>
+<noscript>記録を開いて比較するには、ブラウザーのJavaScriptを有効にしてください。</noscript>
+<div class="conditions" id="conditions" hidden>
+  <div class="section-head">
+    <h2>比較条件</h2>
+    <button class="link" id="reset-conditions" type="button">条件をリセット</button>
+  </div>
+  <div id="site-choice" class="row" hidden><label>測定地点 <select id="site-select"></select></label></div>
+  <p id="site-note" class="meta" hidden></p>
+  <details id="period"><summary>期間・時間帯<span id="period-label"></span></summary>
+    <div class="row range">
+<label>開始日<input id="date-from" type="date"></label><label>終了日（当日を含む）<input id="date-to" type="date"></label>
+<label>毎日の開始時刻<input id="time-from" type="time"></label><label>毎日の終了時刻（この時刻を含まない）<input id="time-to" type="time"></label>
+<button type="button" id="clear-period">全期間に戻す</button></div></details>
+  <div id="snapshot-choice" hidden><label>比較に使う事業者一覧<select id="snapshot-select"></select></label></div>
+  <fieldset id="modes"><legend>比較対象</legend><div class="choices">
+    <label><input type="radio" name="mode" value="eligible">照会時に利用可能または登録中</label>
+    <label><input type="radio" name="mode" value="listed">事業者一覧に掲載されたすべて（禁止・不明を含む）</label>
+    <label><input type="radio" name="mode" value="all" checked>測定で見つかったすべて</label>
+  </div></fieldset>
+  <div class="row"><span class="meta" id="snapshot"></span>
+    <button class="link" type="button" id="open-operators" aria-controls="operator-details" hidden>一覧を確認</button>
+  </div>
+</div>
+<div id="viewer" hidden>
+<section aria-labelledby="result-title">
+  <div class="section-head">
+    <h2 id="result-title" class="result-anchor" tabindex="-1">キャリア別の比較</h2>
+    <fieldset class="section-actions" id="comparison-exports" aria-label="比較表の書き出し"></fieldset>
+  </div>
+  <p id="period-text" class="meta"></p>
+  <div class="condition-info"><p id="coverage" class="status"></p><span class="counts" id="count-codes"></span></div>
+  <p id="problems" class="meta" hidden></p>
+  <details id="gaps" hidden><summary id="gap-count"></summary><div id="gap-list"></div></details>
+  <div id="decision" class="decision" hidden></div>
+  <p class="note" id="method">観測回数は、成功した測定のうち比較できる値が得られた回数です。強さと品質は値が大きいほど良好です（−80 dBm は −90 dBm より強い）。</p>
+  <div class="scroll">
+    <table id="comparison" role="table">
+      <caption>ネットワーク（PLMN）ごとの電波の比較</caption>
+      <thead role="rowgroup"><tr role="row">
+        <th scope="col" role="columnheader">キャリア・PLMN</th>
+        <th scope="col" role="columnheader" class="num">観測回数<small>／測定成功回数</small></th>
+        <th scope="col" role="columnheader" class="num">強さの中央値<small>RSRP（dBm）</small></th>
+        <th scope="col" role="columnheader" class="num">最小値<small>RSRP（dBm）</small></th>
+        <th scope="col" role="columnheader" class="num">最大値<small>RSRP（dBm）</small></th>
+        <th scope="col" role="columnheader" class="num">品質の中央値<small>RSRQ（dB）</small></th>
+      </tr></thead>
+      <tbody role="rowgroup"></tbody>
+    </table>
+  </div>
+  <button class="link" id="exclusion-count" type="button" aria-controls="raw-section" hidden></button>
+  <details class="source-details" id="network-details">
+    <summary>最も弱かった時刻・品質の範囲・制限セルの内訳</summary>
+    <p class="note">各測定で、ネットワークごとに比較に使えるアクセス制限のないセル（CBA=0）から最も強い電波を選びます。同じ強さのセルが複数あれば品質の中央値を使います。制限セル（CBA=1）しかない回は別に数えます。接続の可否や通信速度はこの比較だけでは分かりません。</p>
+    <div class="scroll" tabindex="0" aria-label="ネットワークごとの内訳">
+      <table id="network-stats"><caption>ネットワークごとの内訳</caption>
+        <thead><tr><th scope="col">キャリア・PLMN</th><th scope="col">最も弱かった測定時刻</th><th scope="col" class="num">品質の範囲（RSRQ、dB）</th><th scope="col" class="num">制限セルのみ（回）</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </details>
+</section>
+<section aria-labelledby="trends-title">
+  <div class="section-head"><h2 id="trends-title">電波の推移</h2></div>
+  <fieldset id="metric"><legend class="visually-hidden">グラフの指標</legend><div class="choices">
+    <label><input type="radio" name="metric" value="power" checked>強さ（RSRP、dBm）</label>
+    <label><input type="radio" name="metric" value="quality">品質（RSRQ、dB）</label>
+  </div></fieldset>
+  <p class="note">横軸は測定終了時刻です。未実行や欠測などで代表値がない区間では線が途切れます。点を選ぶと、その測定で見つかったセルの値を確認できます。</p>
+  <div class="plots" id="plots"></div>
+</section>
+<section aria-labelledby="details-title" id="details">
+  <h2 id="details-title">詳細な比較</h2>
+  <details id="pair" class="pair">
+    <summary>同じ測定で2つのネットワークを比較</summary>
+    <div class="pair-body">
+      <div class="row"><label>比較するネットワーク<select id="first-code"></select></label><label>比較する相手<select id="second-code"></select></label></div>
+      <p id="pair-result" role="status"></p>
+      <div id="pair-tables"></div>
+      <div id="pair-times"></div>
+    </div>
+  </details>
+  <details class="source-details" id="band-details">
+    <summary>周波数帯別の比較</summary>
+    <div class="section-head">
+      <label>ネットワーク <select id="band-code"></select></label>
+      <fieldset class="section-actions" id="bands-exports" aria-label="周波数帯別の比較の書き出し"></fieldset>
+    </div>
+    <p class="note">同じネットワークで最も強かったバンドを数えます。同率なら該当する各バンドに1回ずつ加えます。</p>
+  <div class="scroll" tabindex="0" aria-label="周波数帯別の比較表">
+    <table id="bands"><caption>ネットワークと周波数帯ごとの電波の比較</caption>
+      <thead><tr><th scope="col">キャリア名・PLMN</th><th scope="col">バンド</th>
+        <th scope="col" class="num">観測回数／測定成功回数</th><th scope="col" class="num">強さの中央値（dBm）</th>
+        <th scope="col" class="num">最小値（dBm）</th><th scope="col" class="num">最大値（dBm）</th>
+        <th scope="col" class="num">品質の中央値（dB）</th><th scope="col" class="num">最も強かった回数</th>
+      </tr></thead><tbody></tbody>
+    </table>
+  </div>
+  <p class="note" id="band-note"></p>
 </details>
-<p class="note" id="export-feedback" role="status" hidden></p>
-<div id="snapshot-choice" hidden><label>絞り込みに使う照会 <select id="snapshot-select"></select></label></div>
-<p class="meta" id="snapshot" hidden></p>
-<details id="operator-details" class="source-details" hidden>
-  <summary id="operator-summary">事業者一覧の照会結果</summary>
+</section>
+</div>
+<section id="records" aria-labelledby="records-title" hidden>
+  <h2 id="records-title">測定結果の確認</h2>
+  <details id="operator-details" class="source-details" hidden>
+    <summary id="operator-summary" class="result-anchor">事業者一覧の照会結果</summary>
   <div class="row" id="operator-choice" hidden><label>内容を見る照会 <select id="operator-select"></select></label></div>
   <div id="operator-records" hidden>
     <p class="meta" id="operator-source"></p>
@@ -169,67 +341,39 @@ command -v atctl</code></pre>
       </table>
     </div>
   </div>
-</details>
-<p class="warn" id="message" role="alert" hidden></p>
-<noscript>記録を開いて比較するには、ブラウザのJavaScriptを有効にしてください。</noscript>
-<div id="viewer" hidden>
-<div class="conditions">
-<fieldset id="modes" hidden><legend>比較するネットワーク</legend><div class="choices">
-<label><input type="radio" name="mode" value="all" checked>測定で見つかったすべて</label>
-<label><input type="radio" name="mode" value="listed">選んだ事業者一覧にあるすべての4Gネットワーク（禁止・不明を含む）</label>
-<label><input type="radio" name="mode" value="eligible">照会時に利用可能または登録中</label>
-</div></fieldset>
-<details id="period"><summary>期間・時間帯</summary><div class="row range">
-<label>開始日<input id="date-from" type="date"></label><label>終了日（当日を含む）<input id="date-to" type="date"></label>
-<label>毎日の開始時刻<input id="time-from" type="time"></label><label>毎日の終了時刻（この時刻を含まない）<input id="time-to" type="time"></label>
-<button type="button" id="clear-period">全期間に戻す</button></div></details>
-<p id="coverage" class="status"></p><p id="period-text" class="meta"></p><p id="problems" class="meta" hidden></p>
-<details id="gaps" hidden><summary id="gap-count"></summary><div id="gap-list"></div></details>
-</div>
-<section aria-labelledby="result-title"><div class="section-head">
-  <h2 id="result-title">キャリア別の電波の比較</h2><span class="counts" id="count-codes"></span>
-  <fieldset class="section-actions" id="comparison-exports" aria-label="比較表の書き出し"></fieldset>
-</div>
-<div id="decision" class="decision"></div>
-<p class="note" id="method">各測定で、ネットワーク（PLMN）ごとにアクセス制限のないセル（CBA=0）から最も強い電波を選びます。強さ（RSRP）は−90 dBmより−80 dBmの方が強く、品質（RSRQ）は値が大きいほど良好です。最も強いセルが複数ある場合、その品質の中央値を使います。制限セル（CBA=1）だけの回は別に数えます。接続の可否や通信速度はこの比較だけでは決まりません。</p>
-<div class="scroll" tabindex="0" aria-label="キャリア別の電波の比較表"><table id="comparison"><caption>ネットワーク（PLMN）ごとの電波の比較</caption><thead><tr><th scope="col">キャリア名・PLMN</th><th scope="col" class="num">強さの中央値（dBm）</th><th scope="col" class="num">強さの最小値（dBm）</th><th scope="col" class="num">強さの最大値（dBm）</th><th scope="col">最も弱かった測定時刻</th><th scope="col" class="num">品質の中央値（RSRQ、dB）</th><th scope="col" class="num">品質の範囲（dB）</th><th scope="col" class="num">観測回数／正常回数</th><th scope="col" class="num">制限セルのみ（回）</th></tr></thead><tbody></tbody></table></div>
-<details id="pair" class="pair"><summary>同じ測定で2つのネットワークを比べる</summary><div class="pair-body"><div class="row"><label>ネットワークA<select id="first-code"></select></label><label>ネットワークB<select id="second-code"></select></label></div><p id="pair-result"></p><div id="pair-times" class="meta"></div></div></details>
-<details class="source-details">
-  <summary>周波数帯別の比較</summary>
-  <div class="section-head">
-    <p class="note">同じネットワークで最も強かったバンドを数えます。同率なら該当する各バンドに1回ずつ加えます。</p>
-    <fieldset class="section-actions" id="bands-exports" aria-label="周波数帯別の比較の書き出し"></fieldset>
-  </div>
-  <div class="scroll" tabindex="0" aria-label="周波数帯別の比較表">
-    <table id="bands"><caption>ネットワークと周波数帯ごとの電波の比較</caption>
-      <thead><tr><th scope="col">キャリア名・PLMN</th><th scope="col">バンド</th>
-        <th scope="col" class="num">観測回数／正常回数</th><th scope="col" class="num">強さの中央値（dBm）</th>
-        <th scope="col" class="num">最小値（dBm）</th><th scope="col" class="num">最大値（dBm）</th>
-        <th scope="col" class="num">品質の中央値（dB）</th><th scope="col" class="num">最も強かった回数</th>
-      </tr></thead><tbody></tbody>
-    </table>
-  </div>
-  <p class="note" id="band-note"></p>
-</details>
+    <button class="link" type="button" id="back-conditions" hidden>比較条件に戻る</button>
+  </details>
+  <section aria-labelledby="raw-title" id="raw-section" hidden>
+    <div class="section-head">
+      <h3 id="raw-title" tabindex="-1">セルごとの測定値（元データ）</h3>
+      <button class="link" id="back-comparison" type="button">比較に戻る</button>
+    </div>
+    <p class="note">RSSIは干渉や雑音を含む受信電力です。RSSIの大小で順位を決めることはありません。RSSIが記録されていない場合やバンド・下り周波数が不明な場合は「—」と表示します。</p>
+    <div class="row raw-controls">
+      <label>測定終了時刻<select id="raw-scan"></select></label>
+      <label>ネットワーク<select id="raw-code"></select></label>
+      <button type="button" id="clear-raw" hidden>絞り込みを解除</button>
+    </div>
+    <div id="exclusion-notice" class="warn" hidden>
+      <p id="exclusion-reason"></p>
+      <button type="button" id="show-excluded" aria-controls="raw" hidden></button>
+  <details>
+    <summary>判定方法と参考資料</summary>
+    <p>0 dBm をそのまま比較すると、負の値よりも強い電波として選ばれてしまいます。同じ測定で強さが 0、−93、−96 dBm なら、3項目がすべて0の行を外し、残る2行のうち強い方の −93 dBm を比較に使います。</p>
+    <p>この画面では強さ（RSRP）、品質（RSRQ）、受信電力（RSSI）の3項目を確認します。品質だけが0の行や、RSSIが未記録の行はこの条件では外しません。末尾のアクセス制限（CBA）は別に判定します。</p>
+    <p><a href="https://forums.quectel.com/uploads/short-url/w8Y0o7voqL5apyCaZtpszM0up1D.pdf#page=101" target="_blank" rel="noopener noreferrer">Quectelの応答例</a>には強さが −74 dBm、品質が 0 dB の行があります。<a href="https://forums.quectel.com/uploads/short-url/w8Y0o7voqL5apyCaZtpszM0up1D.pdf#page=102" target="_blank" rel="noopener noreferrer">RSSIを含む応答例</a>ではCBAの直前がRSSIです。</p>
+    <p><a href="https://www.etsi.org/deliver/etsi_ts/136100_136199/136133/19.06.00_60/ts_136133v190600p.pdf#page=826" target="_blank" rel="noopener noreferrer">3GPP TS 36.133 第9.1.4節</a>はRSRPの報告方法を定めています。3項目がすべて0の行を外すのはこの画面の比較ルールです。0が記録された原因や圏外かどうかは、この値だけでは分かりません。</p>
+  </details>
+    </div>
+    <div class="section-head">
+      <span class="counts" id="count-raw"></span>
+      <fieldset class="section-actions" id="cells-exports" aria-label="元データの書き出し"></fieldset>
+    </div>
+    <div class="scroll" tabindex="0" aria-label="元データ表"><table id="raw"><caption>測定記録に含まれるセルの値</caption><thead></thead><tbody></tbody></table></div><div id="pages" class="pager"></div>
+  </section>
 </section>
-<section aria-labelledby="trends-title">
-  <div class="section-head"><h2 id="trends-title">電波の推移</h2><span class="counts" id="count-points"></span></div>
-  <fieldset id="metric"><legend class="visually-hidden">グラフの指標</legend><div class="choices">
-    <label><input type="radio" name="metric" value="power" checked>強さ（RSRP、dBm）</label>
-    <label><input type="radio" name="metric" value="quality">品質（RSRQ、dB）</label>
-  </div></fieldset>
-  <p class="note">横軸は測定終了時刻です。未実行や欠測などで代表値がない区間では線が途切れます。点を選ぶと、その測定で見つかったセルの値を確認できます。</p>
-  <div class="plots" id="plots"></div>
-</section>
-<section aria-labelledby="raw-title" id="raw-section"><div class="section-head">
-  <h2 id="raw-title" tabindex="-1">セルごとの測定値（元データ）</h2><span class="counts" id="count-raw"></span>
-  <fieldset class="section-actions" id="cells-exports" aria-label="元データの書き出し"></fieldset>
-</div>
-<p class="note">RSSIは干渉や雑音を含む受信電力です。比較の順位には使いません。RSSIが記録されていない場合やバンド・下り周波数が不明な場合は「—」と表示します。</p>
-<div class="row raw-controls">
-<label>測定終了時刻<select id="raw-scan"></select></label><label>ネットワーク<select id="raw-code"></select></label><button type="button" id="clear-raw" hidden>元データの絞り込みを解除</button></div>
-<div class="scroll" tabindex="0" aria-label="元データ表"><table id="raw"><caption>測定記録に含まれるセルの値</caption><thead></thead><tbody></tbody></table></div><div id="pages" class="pager"></div></section>
-</div><p id="announce" role="status" aria-live="polite" aria-atomic="true" class="visually-hidden"></p>
+<p class="note" id="export-feedback" role="status" hidden></p>
+<p id="announce" role="status" aria-live="polite" aria-atomic="true" class="visually-hidden"></p>
 </main>
 <script>
 "use strict";
@@ -239,8 +383,8 @@ const cellCols = "cycle,started_at,finished_at,status,operator_long,operator_sho
 const operatorCols = ["checked_at","operator_status","operator_long","operator_short","plmn","act"];
 const operatorStatuses = ["不明","利用可能","登録中","禁止"];
 
-const statuses = {ok:"正常",no_cells:"セル応答なし",error:"エラー",timeout:"タイムアウト"};
-const state = {scans:[], measurements:new Map(), snapshots:new Map(), explicitSnapshot:false, warnings:[], ops:null, mode:"all", period:null, metric:"power", view:null, rawScan:"", rawCode:"", rawRows:[], page:0, first:"", second:"", ignored:0};
+const statuses = {ok:"測定成功",no_cells:"欠測",error:"エラー",timeout:"タイムアウト"};
+const state = {scans:[], measurements:new Map(), snapshots:new Map(), explicitSnapshot:false, conflicts:[], ops:null, mode:"all", period:null, metric:"power", view:null, rawScan:"", rawCode:"", excludedOnly:false, rawRows:[], page:0, first:"", second:"", ignored:0};
 const library=new Map();
 const gapReasons={overlap:"前の測定が実行中",late:"予定時刻を超過",conditions:"接続・走査条件を確認できず",unverified:"応答を照合できず結果不明"};
 let site="", selectedSite=false;
@@ -256,9 +400,22 @@ function setOptions(select, entries, selected) {
   for (const [value,label] of entries) fragment.append(new Option(label,value));
   select.replaceChildren(fragment); select.value = selected;
 }
-function warn() {
-  id("message").textContent = state.warnings.join("\n");
-  id("message").hidden = !state.warnings.length;
+function renderImportStatus(warnings) {
+  const loaded=library.size>0, lists=state.snapshots.size;
+  id("files").hidden=!loaded;
+  id("files").textContent=(!site && loaded?"比較する地点を選んでください。":
+    "測定記録 "+(state.scans.length+state.gaps.length)+"件　事業者一覧 "+lists+"件"+
+    (!state.measurements.size && !state.gaps.length && lists?"　電波を比較するには測定記録を追加してください。":""))+
+    (state.ignored?"（今回の対象外JSON "+state.ignored+"件）":"");
+  // A partially successful first import changes the picker labels.
+  const messages=[...warnings,...state.conflicts];
+  id("message").textContent = messages.map(warning=>{
+    if(typeof warning==="string")return warning;
+    if(!warning.path)return "記録を開けませんでした。「"+pickerLabel("files")+"」または「"+pickerLabel("folder")+"」から開いてください。";
+    const reason=warning.reason ? warning.reason.replace(/。?$/,"。") : "";
+    return warning.path+" を読み込めませんでした。"+reason+"「"+pickerLabel(warning.type)+"」から選び直してください。";
+  }).join("\n");
+  id("message").hidden = !messages.length;
 }
 const num = n => n == null ? "—" : String(n).replace("-", "−");
 const rangeText = (a,b) => a == null ? "—" : a === b ? num(a) : num(a) + " 〜 " + num(b);
@@ -316,6 +473,10 @@ function downlink(channel) {
   const [band,first,,base]=range;
   return {band:"B"+band,downlink_mhz:(base*10+n-first)/10};
 }
+function allSignalsZero(row) {
+  // An older response may omit RSSI. Number(null) would turn that omission into zero.
+  return [row.rsrp_dbm,row.rsrq_db,row.rssi_dbm].every(value=>value!=null && value!=="" && Number(value)===0);
+}
 function includeCell(group,power,quality) {
   if(group.power===null || power>group.power) {group.power=power;group.qualities=[];}
   if(power===group.power) group.qualities.push(quality);
@@ -372,11 +533,13 @@ function readScan(result, meta, name, contentId) {
     rows.push(row);
     let group=groups.get(row.plmn);
     if (!group) {
-      group={name:"",power:null,qualities:[],bands:new Map()};
+      group={name:"",power:null,qualities:[],bands:new Map(),barredOnly:true};
       groups.set(row.plmn,group);
     }
     group.name ||= properName(row);
     if(cba==="1") continue;
+    group.barredOnly=false;
+    if(allSignalsZero(row)) continue;
     const power=Number(rsrp_dbm),quality=Number(rsrq_db);
     includeCell(group,power,quality);
     if(row.band){
@@ -450,8 +613,8 @@ async function decodeRecord(file,obj) {
   return {snapshot};
 }
 
-async function readRecord(file) {
-  const obj=JSON.parse(await file.text()), record=await decodeRecord(file,obj);
+async function readRecord(file,text) {
+  const obj=JSON.parse(text), record=await decodeRecord(file,obj);
   if(!record)return null;
   const c=obj.context;
   if(c!=null && (typeof c.site_id!=="string" || !c.site_id.trim() || typeof c.site_name!=="string" || !c.site_name.trim()))
@@ -478,17 +641,24 @@ function analyze(scans) {
   for(const scan of scans) for(const [code,g] of scan.groups) observed.set(code,g.name||observed.get(code)||"");
   const listed=state.ops?.networks ?? new Map();
   const codes=state.mode==="all" ? [...observed.keys()] : [...listed].filter(([,v])=>state.mode!=="eligible"||v.eligible).map(([k])=>k);
-  const data=new Map(codes.map(code=>[code,{code,name:observed.get(code)||listed.get(code)?.name||"",points:[],barredOnly:0,bands:new Map(),byRun:new Map()}]));
-  let rawCount=0, countPoints=0,unmapped=0;
+  const data=new Map(codes.map(code=>[code,{code,name:observed.get(code)||listed.get(code)?.name||"",points:[],barredOnly:0,unmapped:0,hasExcludedScan:false,bands:new Map(),byRun:new Map()}]));
+  const excluded=new Set();
+  let rawCount=0,unmapped=0;
   for(const scan of scans) {
     for(const r of scan.rows) if(data.has(r.plmn)) {
       rawCount++;
-      if(scan.status==="ok" && r.cba==="0" && !r.band) unmapped++;
+      if(scan.status!=="ok") continue;
+      if(allSignalsZero(r)) excluded.add(r);
+      else if(r.cba==="0" && !r.band) {unmapped++;data.get(r.plmn).unmapped++;}
     }
     if(scan.status!=="ok") continue;
     for(const [code,group] of scan.groups) {
       const s=data.get(code); if(!s) continue;
-      if(group.power===null){s.barredOnly++;continue;}
+      if(group.power===null){
+        if(group.barredOnly) s.barredOnly++;
+        else s.hasExcludedScan=true;
+        continue;
+      }
       for(const [band,best] of group.bands){
         if(!s.bands.has(band))s.bands.set(band,{powers:[],qualities:[],strongest:0});
         const values=s.bands.get(band);
@@ -497,7 +667,7 @@ function analyze(scans) {
         if(best.power===group.power) values.strongest++;
       }
       const point={scan,power:group.power,quality:representativeQuality(group),qualities:group.qualities};
-      s.points.push(point);s.byRun.set(scan.key,point);countPoints++;
+      s.points.push(point);s.byRun.set(scan.key,point);
     }
   }
   for(const s of data.values()) {
@@ -523,7 +693,7 @@ function analyze(scans) {
         median(qualities.sort(byNumber)),strongest]);
     }
   }
-  return {scans,good,stations,data,rawCount,countPoints,gaps,bandRows,unmapped};
+  return {scans,good,stations,data,rawCount,gaps,bandRows,unmapped,excluded};
 }
 
 function labelFor(s) {return s.name ? s.name+"（"+s.code+"）" : s.code;}
@@ -531,115 +701,213 @@ function appendLabel(node,s) {
   node.append(document.createTextNode(s.name||s.code));
   if(s.name) node.append(element("span",s.code,"code"));
 }
-const listedNames = entries => {
-  const groups=new Map();
-  for(const s of entries) {const key=s.name||"";if(!groups.has(key)) groups.set(key,[]);groups.get(key).push(s.code);}
-  return [...groups].map(([name,codes])=>name ? name+"（"+codes.join("・")+"）" : codes.join("・")).join("、");
-};
+const saveCounts=new Map();
+function exportCount(table, count) {
+  saveCounts.get(table).textContent="保存対象 "+count+"行";
+  id(table+"-exports").disabled=table==="operators"?!state.snapshots.has(id("operator-select").value):!!state.period.invalid;
+}
+function rowHeading(text) {
+  const th=element("th",text);
+  th.scope="row";
+  return th;
+}
+function networkHeading(s) {
+  const th=rowHeading();
+  appendLabel(th,s);
+  return th;
+}
+function scrollToControl(control) {
+  control.scrollIntoView({block:"start"});
+  control.focus({preventScroll:true});
+}
+function scanLink(s,scan) {
+  const link=element("button",scan.finish.day?printableTime(scan.finish):scan.name+"（測定時刻不明）","link");
+  link.type="button";
+  link.setAttribute("aria-label",link.textContent+" "+labelFor(s)+" の元データ");
+  link.onclick=()=>chooseRaw(scan.key,s.code,{origin:link});
+  return link;
+}
+function missingValueLabel(station) {
+  if(station.hasExcludedScan) return "比較できる値なし";
+  return station.barredOnly?"制限セルのみ":"観測なし";
+}
 function renderSummary(v,p) {
   const dated=v.scans.filter(s=>s.finish.ms!==null);
   const days=new Set(dated.map(s=>s.finish.day)), offsets=[...new Set(dated.map(s=>s.finish.offset))];
   const unknown=state.scans.filter(s=>s.finish.ms===null).length;
   const daysText=days.size?"実測 "+days.size+"日間":v.scans.length?"実測日数不明":"実測 0日間";
-  id("coverage").textContent=daysText+ "　測定 "+v.scans.length+"回（正常 "+v.good.length+"回）"+(unknown?"。測定時刻不明 "+unknown+"回（日付・時間帯指定時は対象外）":"");
+  const outcomes={no_cells:0,error:0,timeout:0};
+  for(const scan of v.scans) if(scan.status!=="ok") outcomes[scan.status]++;
+  const skipped=v.gaps.filter(g=>g.reason!=="unverified").length;
+  const failed=outcomes.error+outcomes.timeout;
+  id("coverage").textContent=[
+    "測定成功 "+v.good.length+"回", "欠測 "+outcomes.no_cells+"回", "失敗 "+failed+"回",
+    "未実行 "+skipped+"回", "結果不明 "+(v.gaps.length-skipped)+"回"
+  ].join("　");
   const extent=dated.length ? printableTime(dated[0].finish)+" 〜 "+printableTime(dated.at(-1).finish) : v.scans.length?"測定時刻不明":"該当する測定なし";
   const dates=(p.start||p.end) ? (p.start||"最初の日")+" 〜 "+(p.end||"最後の日") : "全期間";
   const times=(p.from||p.to) ? "毎日 "+(p.from||"00:00")+" 〜 "+(p.to||"24:00")+"（終了を含まない）" : "全時間帯";
-  id("period-text").textContent=dates+"、"+times+"。測定終了 "+extent+(offsets.length?"（"+offsets.map(x=>"UTC"+x).join(" / ")+"）":"");
-  const issues=v.scans.filter(s=>s.status!=="ok");
-  id("problems").hidden=!issues.length;
-  id("problems").textContent=issues.length ? ["no_cells","error","timeout"].map(key=>[key,issues.filter(s=>s.status===key).length]).filter(([,n])=>n).map(([key,n])=>statuses[key]+" "+n+"回").join("、 ") : "";
-  const missing=v.gaps.filter(g=>g.reason!=="unverified").length, uncertain=v.gaps.length-missing;
+  id("period-label").textContent=dates+" · "+times;
+  id("period-text").textContent=daysText+"　測定終了 "+extent+
+    (offsets.length?"（"+offsets.map(x=>"UTC"+x).join(" / ")+"）":"")+
+    (unknown?"。測定時刻不明 "+unknown+"回（日付・時間帯指定時は対象外）":"");
+  id("problems").hidden=!failed;
+  id("problems").textContent=failed ? "失敗の内訳　"+["error","timeout"].filter(k=>outcomes[k]).map(k=>statuses[k]+" "+outcomes[k]+"回").join("、") : "";
   id("gaps").hidden=!v.gaps.length;
-  id("gap-count").textContent="未実行 "+missing+"回・結果不明 "+uncertain+"回（予定時刻と理由）";
+  id("gap-count").textContent="未実行・結果不明の予定時刻と理由";
   const gapItems=document.createDocumentFragment();
   for(const g of v.gaps)gapItems.append(element("p",printableTime(g.finish)+"　"+gapReasons[g.reason],"meta"));
   id("gap-list").replaceChildren(gapItems);
-  id("count-codes").textContent=v.stations.length+"ネットワーク";
-  id("count-points").textContent=v.countPoints+" 点";
-  const lead=id("decision");lead.replaceChildren();
-  const measured=v.stations.filter(s=>s.med!==null);
-  if(p.invalid) lead.append(element("strong",p.invalid));
-  else if(!v.scans.length && v.gaps.length)lead.append(element("strong","この期間には未実行または結果不明の記録だけがあります。"));
-  else if(!v.scans.length) lead.append(element("strong","この期間・時間帯には測定記録がありません。"),element("p","期間・時間帯を変更してください。"));
-  else if(!v.good.length) lead.append(element("strong","正常に測定できた回がないため、強さと観測頻度を計算できません。"));
+  id("count-codes").textContent="比較対象 "+v.stations.length+"ネットワーク";
+  const lead=id("decision");
+  const measured=v.stations.filter(s=>s.points.length);
+  let message="";
+  if(p.invalid) message=p.invalid;
+  else if(!v.scans.length && v.gaps.length) message="この期間には未実行または結果不明の記録だけがあります。予定時刻と理由を確認してください。";
+  else if(!v.scans.length) message="この期間・時間帯には測定記録がありません。期間・時間帯を変更してください。";
+  else if(!v.good.length) message="成功した測定がありません。欠測や失敗の内訳を確認するか、別の測定記録を追加してください。";
   else if(!measured.length) {
-    const message=v.stations.some(s=>s.barredOnly) ? "制限セルだけが観測され、比較に使える測定値がありません。" :
-      state.mode!=="all" && !v.stations.length ? "選んだ事業者一覧に、この条件に合う4Gネットワークはありません。" : "この条件のネットワークは、正常な測定で観測されませんでした。";
-    lead.append(element("strong", message));
-  } else {
-    const top=measured.filter(s=>s.med===measured[0].med), maximum=Math.max(...measured.map(s=>s.points.length));
-    lead.append(element("strong","中央値が最も高いのは "+listedNames(top)+"（"+num(top[0].med)+" dBm）"));
-    const q=measured.filter(s=>s.qualityMedian!==null);
-    const maxQ=q.reduce((n,s)=>Math.max(n,s.qualityMedian),-Infinity),bestQ=q.filter(s=>s.qualityMedian===maxQ);
-    const notes=[];
-    if(top.some(s=>s.points.length<maximum)) notes.push("最も多く観測されたのは "+listedNames(measured.filter(s=>s.points.length===maximum))+"（正常"+v.good.length+"回中"+maximum+"回）です。");
-    if(bestQ.length && !top.some(s=>bestQ.includes(s))) notes.push("代表セルの品質（RSRQ）の中央値は "+listedNames(bestQ)+" が最も高く、"+num(maxQ)+" dBです。");
-    if(!notes.length) notes.push("読み込んだ記録の範囲で比較しています。観測回数と弱かったときの値は下表で確認できます。");
-    lead.append(element("p",notes.join(" ")));
+    if(v.stations.some(s=>s.hasExcludedScan)) message="比較に使える測定値がありません。元データで除外した行を確認してください。";
+    else if(v.stations.some(s=>s.barredOnly)) message="制限セルだけが観測されました。別の期間や比較対象を選んでください。";
+    else message="この条件で比較できるネットワークがありません。比較対象や期間を変更してください。";
+  } else if(measured.every(s=>s.points.length===1)) {
+    message="各ネットワークで比較できる値は1回分だけです。変動を調べるには別の時刻の測定記録を追加してください。";
   }
-  const fragment=document.createDocumentFragment();
+  lead.textContent=message;lead.hidden=!message;
+  id("method").hidden=!measured.length;
+  id("network-details").hidden=!v.stations.length;
+  id("details").hidden=!v.stations.length;
+  id("exclusion-count").hidden=!v.excluded.size;
+  id("exclusion-count").textContent=v.excluded.size?"比較から除外した"+v.excluded.size+"行を確認":"";
+  exportCount("comparison",v.stations.length);
+
+  const fragment=document.createDocumentFragment(),stats=document.createDocumentFragment();
   for(const s of v.stations) {
-    const tr=element("tr"), th=element("th"); th.scope="row";appendLabel(th,s);tr.dataset.plmn=s.code;tr.append(th);
-    for(const value of [s.med===null?(s.barredOnly?"制限セルのみ":"観測なし"):num(s.med),num(s.min),num(s.max)]) tr.append(element("td",value,"num"));
-    tr.append(element("td",s.weak?printableTime(s.weak.scan.finish):"—"),element("td",num(s.qualityMedian),"num"),
-      element("td",rangeText(s.qualityMin,s.qualityMax),"num"),
-      element("td",v.good.length?s.points.length+" / "+v.good.length:"算出できず","num"),element("td",num(s.barredOnly),"num"));
+    const tr=element("tr"),th=networkHeading(s);
+    tr.setAttribute("role","row");th.setAttribute("role","rowheader");
+    tr.dataset.plmn=s.code;tr.append(th);
+    const values=[
+      ["観測回数",v.good.length?s.points.length+" / "+v.good.length:"算出できず","observation"],
+      ["強さの中央値（dBm）",s.med===null?missingValueLabel(s):num(s.med),"median"],
+      ["最小値（dBm）",num(s.min)],
+      ["最大値（dBm）",num(s.max)],
+      ["品質の中央値（dB）",num(s.qualityMedian)]
+    ];
+    for(const [label,value,style] of values) {
+      const td=element("td",undefined,style?"num "+style:"num");
+      td.setAttribute("role","cell");
+      const mobile=element("span",label,"mobile-field");
+      mobile.setAttribute("aria-hidden","true");
+      td.append(mobile,document.createTextNode(value));
+      tr.append(td);
+    }
     fragment.append(tr);
+    const detail=element("tr"),when=element("td");
+    if(s.weak) when.append(scanLink(s,s.weak.scan));
+    else when.textContent="—";
+    detail.append(networkHeading(s),when,element("td",rangeText(s.qualityMin,s.qualityMax),"num"),element("td",num(s.barredOnly),"num"));
+    stats.append(detail);
   }
   id("comparison").tBodies[0].replaceChildren(fragment);
+  id("network-stats").tBodies[0].replaceChildren(stats);
+  const select=id("band-code");
+  setOptions(select,[["","すべてのネットワーク"],...v.stations.map(s=>[s.code,labelFor(s)])],v.data.has(select.value)?select.value:"");
+  renderBands(v);
+}
+function renderBands(v) {
+  const selected=id("band-code").value;
+  v.visibleBands=selected?v.bandRows.filter(row=>row[0]===selected):v.bandRows;
   const bands=document.createDocumentFragment();
-  for(const [code,name,band,n,total,med,min,max,quality,strongest] of v.bandRows){
-    const tr=element("tr"),th=element("th");th.scope="row";appendLabel(th,{code,name});
+  for(const [code,name,band,n,total,med,min,max,quality,strongest] of v.visibleBands){
+    const tr=element("tr");
     tr.dataset.plmn=code;tr.dataset.band=band;
-    tr.append(th,element("td",band),element("td",n+" / "+total,"num"));
+    tr.append(networkHeading({code,name}),element("td",band),element("td",n+" / "+total,"num"));
     for(const value of [med,min,max,quality,strongest])tr.append(element("td",num(value),"num"));
     bands.append(tr);
   }
   id("bands").tBodies[0].replaceChildren(bands);
-  id("band-note").textContent=v.unmapped
-    ? "バンドを判定できない "+v.unmapped+" 行は周波数帯別の比較から除き、キャリア別の比較と元データに残しています。"
-    : v.bandRows.length ? "各測定で、バンド内の最も強いセルを代表値とします。同じ周波数が複数のバンドに含まれることがあります。"
-    : "この条件で比較できる周波数帯はありません。";
+  exportCount("bands",v.visibleBands.length);
+  const unmapped=selected?v.data.get(selected).unmapped:v.unmapped;
+  id("band-note").textContent=unmapped
+    ? "バンドを判定できない "+unmapped+" 行は周波数帯別の比較から除き、キャリア別の比較と元データに残しています。"
+    : v.visibleBands.length ? "各測定で、バンド内の最も強いセルを代表値とします。同じ周波数が複数のバンドに含まれることがあります。"
+    : "この条件で比較できる周波数帯はありません。ネットワークや測定期間を確認してください。";
+}
+
+function pairTable(parent,title,headers,rows) {
+  const scroll=element("div",undefined,"scroll"),table=element("table");
+  scroll.tabIndex=0;scroll.setAttribute("role","region");scroll.setAttribute("aria-label",title);
+  const head=element("thead"),body=element("tbody"),header=element("tr");
+  for(const [i,name] of headers.entries()){
+    const th=element("th",name,i?"num":"");th.scope="col";header.append(th);
+  }
+  head.append(header);
+  for(const [label,...values] of rows){
+    const tr=element("tr");tr.append(rowHeading(label));
+    for(const value of values)tr.append(element("td",value,"num"));
+    body.append(tr);
+  }
+  table.append(element("caption",title),head,body);
+  scroll.append(table);parent.append(scroll);
 }
 function updatePair() {
-  const v=state.view, a=v.data.get(state.first),b=v.data.get(state.second);
-  const out=id("pair-result"), detail=id("pair-times");detail.replaceChildren();
+  const v=state.view, a=v.data.get(state.first), b=v.data.get(state.second);
+  const out=id("pair-result"),counts=id("pair-tables"),detail=id("pair-times");
+  counts.replaceChildren();detail.replaceChildren();
   if(!a||!b||a===b) {out.textContent="異なる2つのネットワークを選んでください。";return;}
   const common=[];
-  for(const p of a.points) {const q=b.byRun.get(p.scan.key); if(q) common.push({t:p.scan.finish,d:p.power-q.power,quality:p.quality-q.quality});}
-  if(!common.length){out.textContent="両方に比較できるセルがある測定はありません。";return;}
-  out.textContent="同じ測定で比較できたのは "+common.length+" 回です。";
-  for(const [key,metric,word] of [["d","強さ（RSRP）","強い"],["quality","品質（RSRQ）","高い"]]){
-    const deltas=common.map(x=>x[key]).sort(byNumber);
-    const left=deltas.filter(d=>d>0).length,right=deltas.filter(d=>d<0).length;
-    const ties=common.length-left-right;
-    detail.append(element("p",metric+"　A が"+word+" "+left+"回、B が"+word+" "+right+"回、同値 "+ties+
-      "回。差（A − B）は最小 "+num(deltas[0])+"、中央値 "+num(median(deltas))+"、最大 "+num(deltas.at(-1))+" dB。"));
-    if(common.length<=12){
-      detail.append(element("p",common.map(x=>minuteTime(x.t)+"　"+(x[key]===0?"同値":(x[key]>0?"A":"B")+" が "+num(Math.abs(x[key]))+" dB"+word)).join(" ／ ")));
-    } else {
-      const hours=new Map();
-      for(const x of common){
-        if(!x.t.day)continue;
-        const h=x.t.clock.slice(0,2),n=hours.get(h)||[0,0,0];
-        n[Math.sign(x[key])+1]++;hours.set(h,n);
-      }
-      for(const [h,n] of [...hours].sort(([a],[b])=>a.localeCompare(b)))
-        detail.append(element("div",h+"時台　A が"+word+" "+n[2]+"回、B が"+word+" "+n[0]+"回、同値 "+n[1]+"回"));
-    }
+  for(const left of a.points) {
+    const right=b.byRun.get(left.scan.key);
+    if(right)common.push({left,right,time:left.scan.finish});
   }
+  if(!common.length){out.textContent="同じ測定で比較できる値がありません。期間やネットワークを変更してください。";return;}
+  out.textContent="両方の電波を比較できた測定 "+common.length+"回";
+  const first=labelFor(a),second=labelFor(b);
+  const metrics=[["power","強さ（RSRP）","dBm","強い"],["quality","品質（RSRQ）","dB","高い"]];
+  const summary=[];
+  for(const [key,metric,unit,word] of metrics) {
+    const rows=[],hours=new Map(),deltas=[],tally=[0,0,0];
+    for(const {left,right,time} of common){
+      const d=left[key]-right[key],index=Math.sign(d)+1;
+      tally[index]++;deltas.push(d);
+      const hour=time.day?time.clock.slice(0,2)+"時台":"測定時刻不明";
+      if(!hours.has(hour)) hours.set(hour,[0,0,0]);
+      hours.get(hour)[index]++;
+      rows.push([time.day?printableTime(time):left.scan.name+"（測定時刻不明）",num(left[key]),num(right[key]),
+        d===0?"同値":(d>0?first:second)+"　"+num(Math.abs(d))+" dB"]);
+    }
+    summary.push([metric,tally[2]+"回",tally[1]+"回",tally[0]+"回"]);
+    deltas.sort(byNumber);
+    const section=element("details",undefined,"source-details");
+    section.open=key==="power";
+    section.append(element("summary",metric+"の内訳"),
+      element("p",first+" − "+second+" の差　中央値 "+num(median(deltas))+" dB　最小 "+num(deltas[0])+" dB　最大 "+num(deltas.at(-1))+" dB","note"));
+    if(common.length>12) pairTable(section,metric+"の時間帯別比較",
+      ["時間帯",first+" が"+word,"同値",second+" が"+word],
+      [...hours].sort(([x],[y])=>x.localeCompare(y)).map(([h,n])=>[h,n[2]+"回",n[1]+"回",n[0]+"回"]));
+    pairTable(section,metric+"の測定別比較",
+      ["測定終了時刻",first+"（"+unit+"）",second+"（"+unit+"）",(key==="power"?"強かった":"品質が高かった")+"ネットワークと差"],rows);
+    detail.append(section);
+  }
+  pairTable(counts,"同じ測定での比較結果",["比較する値",first+" が上回った回数","同値",second+" が上回った回数"],summary);
 }
 function preparePair(v) {
   id("pair").hidden=v.stations.length<2;
-  if(id("pair").hidden) return;
+  if(id("pair").hidden) {
+    id("pair-result").textContent="";
+    id("pair-tables").replaceChildren();
+    id("pair-times").replaceChildren();
+    return;
+  }
   const entries=v.stations.map(s=>[s.code,labelFor(s)]),codes=v.data;
   if(!codes.has(state.first))state.first=v.stations[0].code;
   if(!codes.has(state.second)||state.second===state.first) {
     const first=codes.get(state.first);
     state.second=(v.stations.find(s=>s.name && s.name!==first.name && s.code!==first.code) || v.stations.find(s=>s.code!==first.code)).code;
   }
-  setOptions(id("first-code"),entries,state.first);setOptions(id("second-code"),entries,state.second);updatePair();
+  setOptions(id("first-code"),entries,state.first);
+  setOptions(id("second-code"),entries,state.second);
+  if(id("pair").open) updatePair();
 }
 const svgNS="http://www.w3.org/2000/svg";
 function svg(tag,attrs,text) {
@@ -653,8 +921,8 @@ function adjacentDays(a,b) {
 }
 function renderCharts(v) {
   const root=id("plots");root.replaceChildren();
-  if(!v.countPoints){root.append(element("p","表示できる測定点がありません。","zero"));return;}
   const measured=v.stations.filter(s=>s.points.length);
+  if(!measured.length){root.append(element("p","表示できる測定点がありません。","zero"));return;}
   const metric=state.metric,quality=metric==="quality";
   const step=quality?1:5,unit=quality?"dB":"dBm",title=quality?"品質（RSRQ）":"強さ（RSRP）";
   let low=Math.floor(Math.min(...measured.map(s=>quality?s.qualityMin:s.min))/step)*step;
@@ -707,7 +975,7 @@ function renderCharts(v) {
       const mark=svg("g",{role:"button",tabindex:"0","aria-label":name,class:"sample","data-plmn":station.code,"data-cycle":scan.rows[0].cycle});
       const attrs={cx:x,cy:y(point[metric])};
       mark.append(svg("title",{},name),svg("circle",{...attrs,r:10,class:"hit"}),svg("circle",{...attrs,r:4,class:"point"}));
-      const select=()=>chooseRaw(scan.key,station.code,true);
+      const select=()=>chooseRaw(scan.key,station.code,{origin:mark});
       mark.addEventListener("click",select);
       mark.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select();}});
       marks.push(mark);
@@ -718,8 +986,11 @@ function renderCharts(v) {
   }
   const fragment=document.createDocumentFragment();
   for(const station of v.stations){
-    const fig=element("figure",undefined,"plot"),caption=element("figcaption");appendLabel(caption,station);fig.append(caption);
-    if(!station.points.length) fig.append(element("p",station.barredOnly?"制限セルのみ":"観測なし","zero"));
+    const fig=element("figure",undefined,"plot"),caption=element("figcaption");
+    appendLabel(caption,station);
+    caption.append(element("span","観測 "+station.points.length+"/"+v.good.length+"回","note"));
+    fig.append(caption);
+    if(!station.points.length) fig.append(element("p",missingValueLabel(station),"zero"));
     if(station.points.some(p=>p.scan.finish.ms!==null))fig.append(plot(station,timed,true));
     if(station.points.some(p=>p.scan.finish.ms===null))fig.append(plot(station,undated,false));
     fragment.append(fig);
@@ -732,43 +1003,71 @@ const rawFields=[
   ["band","バンド"],["downlink_mhz","下り周波数（MHz）"],["channel","チャネル番号（EARFCN）"],
   ["cell_id","セルID"],["pci","物理セルID（PCI）"],["tac","追跡エリアコード（TAC）"],
   ["cell_index","応答内のセル番号"],["rat","通信方式"],["cba","セルアクセス制限（CBA）"],
-  ["operator_short","事業者略称"],["status","測定状態"],["cycle","測定回"],["started_at","測定開始時刻"]
+  ["operator_short","事業者略称"],["status","測定状態"],["started_at","測定開始時刻"]
 ];
-const rawHead=element("tr");
-for(const [key,label] of rawFields){const th=element("th",label);th.scope="col";th.title=key;rawHead.append(th);}
-id("raw").tHead.append(rawHead);
-function chooseRaw(key,code,jump=false) {
-  state.rawScan=key;state.rawCode=code;state.page=0;
-  id("raw-scan").value=key;id("raw-code").value=code;renderRaw();
-  if(jump) {id("raw-section").scrollIntoView({block:"start"});id("raw-title").focus({preventScroll:true});}
+let rawOrigin=null;
+function chooseRaw(key,code,{origin=null,excludedOnly=false}={}) {
+  state.rawScan=key;state.rawCode=code;state.excludedOnly=excludedOnly;state.page=0;
+  id("raw-scan").value=key;id("raw-code").value=code;
+  if(origin) rawOrigin=origin;
+  renderRaw();
+  if(origin)scrollToControl(id("raw-title"));
 }
 function renderRaw() {
-  const v=state.view, rows=[], issues=[];
+  const v=state.view, candidates=[],issues=[];
   for(const scan of v.scans) {
     if(state.rawScan && state.rawScan!==scan.key) continue;
     for(const row of scan.rows) {
-      if(!row.plmn){if(!state.rawCode) issues.push(row);continue;}
-      if(v.data.has(row.plmn) && (!state.rawCode || row.plmn===state.rawCode)) rows.push(row);
+      if(!row.plmn){if(!state.rawCode && !state.excludedOnly) issues.push(row);continue;}
+      if(v.data.has(row.plmn) && (!state.rawCode || row.plmn===state.rawCode)) candidates.push(row);
     }
   }
+  const affected=candidates.filter(row=>v.excluded.has(row));
+  const rows=state.excludedOnly?affected:candidates;
   state.rawRows=rows;
-  const narrowed=!!(state.rawScan||state.rawCode), size=100, maxPage=Math.max(0,Math.ceil(rows.length/size)-1);
+  const narrowed=!!(state.rawScan||state.rawCode||state.excludedOnly), size=100, maxPage=Math.max(0,Math.ceil(rows.length/size)-1);
   state.page=Math.min(state.page,maxPage);
+  const start=state.page*size,end=Math.min(start+size,rows.length);
+  const mixed=affected.length>0 && affected.length<rows.length;
   id("clear-raw").hidden=!narrowed;
-  id("count-raw").textContent=narrowed ? rows.length+" セル行（表示対象の全 "+v.rawCount+" 行）" : rows.length+" セル行";
+  id("exclusion-notice").hidden=!affected.length;
+  id("exclusion-reason").textContent=affected.length?
+    (mixed?"※ ":"")+"電波の強さ・品質・受信電力がすべて0のため、"+affected.length+"行を比較から除外しています。":"";
+  id("show-excluded").hidden=!mixed;
+  id("show-excluded").textContent="該当する"+affected.length+"行を表示";
+  const total=rows.length+"行";
+  id("count-raw").textContent=(state.excludedOnly?"比較から除外した行のみ　":"")+
+    (narrowed?v.rawCount+"行中 "+total:total)+(maxPage?"（"+(start+1)+"〜"+end+"行目を表示）":"");
+  exportCount("cells",rows.length);
+
+  const header=element("tr");
+  if(mixed){
+    const th=element("th","注記");th.scope="col";header.append(th);
+  }
+  for(const [key,label] of rawFields){
+    const th=element("th",label);th.scope="col";th.title=key;header.append(th);
+  }
+  id("raw").tHead.replaceChildren(header);
   const frag=document.createDocumentFragment();
-  for(const r of rows.slice(state.page*size,(state.page+1)*size)) {
+  for(const r of rows.slice(start,end)) {
     const tr=element("tr");tr.dataset.plmn=r.plmn;tr.dataset.cycle=r.cycle;
+    const excluded=v.excluded.has(r);
+    if(excluded)tr.setAttribute("aria-describedby","exclusion-reason");
+    if(mixed){
+      const flag=element("td",excluded?"※":"","flag");
+      if(excluded)flag.setAttribute("aria-label","比較から除外");
+      tr.append(flag);
+    }
     for(const [c] of rawFields){
       const value=c==="status" ? statuses[r.status] : r[c];
-      const numeric=["rsrp_dbm","rsrq_db","rssi_dbm","downlink_mhz","channel","pci","cell_index","cba","cycle"].includes(c);
+      const numeric=["rsrp_dbm","rsrq_db","rssi_dbm","downlink_mhz","channel","pci","cell_index","cba"].includes(c);
       tr.append(element("td",value==null||value===""?"—":value,numeric?"num":undefined));
     }
     frag.append(tr);
   }
   id("raw").tBodies[0].replaceChildren(frag);
   const pager=id("pages");pager.replaceChildren();
-  if(!rows.length)pager.append(element("span","この条件に合うセルの測定値はありません。","zero"));
+  if(!rows.length)pager.append(element("span",narrowed?"該当するセルがありません。絞り込みを解除すると、比較対象の全行に戻ります。":"この条件に合うセルの測定値はありません。比較条件を確認してください。","zero"));
   if(maxPage>0) {
     function button(text,delta){const b=element("button",text);b.type="button";b.disabled=state.page+delta<0||state.page+delta>maxPage;b.onclick=()=>{state.page+=delta;renderRaw();id("raw-title").focus();};return b;}
     pager.append(button("前の100行",-1),element("span",(state.page*size+1)+"–"+Math.min((state.page+1)*size,rows.length)+" / "+rows.length+"行"),button("次の100行",1));
@@ -786,8 +1085,11 @@ function snapshotLabel(s) {
 function renderOperatorRows() {
   const snapshot=state.snapshots.get(id("operator-select").value);
   id("operator-records").hidden=!snapshot;
+  exportCount("operators",snapshot?.rows.length??0);
   if(!snapshot){id("operators").tBodies[0].replaceChildren();return;}
-  id("operator-source").textContent=snapshotLabel(snapshot);
+  const active=state.ops && state.mode!=="all" && (state.measurements.size>0 || state.gaps.length>0);
+  const usage=active?(snapshot.key===state.ops.key?"比較に使用中　":"表示のみ（比較には別の照会を使用）　"):"";
+  id("operator-source").textContent=usage+snapshotLabel(snapshot);
   const counts=[0,0,0,0], body=document.createDocumentFragment();
   for(const row of snapshot.rows){
     counts[row.operator_status]++;
@@ -803,21 +1105,33 @@ function renderOperatorRows() {
     (state.snapshots.size>1?"　4Gのネットワーク"+snapshot.networks.size+"件":"");
   id("operators").tBodies[0].replaceChildren(body);
 }
+function setManager(open) {
+  id("source-tools").hidden=!open;
+  id("source-manager").setAttribute("aria-expanded",String(open));
+}
+function pickerLabel(type) {
+  return (type==="folder"?"フォルダー":"ファイル")+(library.size?"を追加…":"を選択…");
+}
 function renderSources() {
   const choices=[...state.snapshots.values()].sort((a,b)=>a.file.localeCompare(b.file,"ja")||a.checked.localeCompare(b.checked)||a.key.localeCompare(b.key));
   const hasMeasurements=state.measurements.size>0 || state.gaps.length>0, multiple=choices.length>1;
-  id("intro").hidden=hasMeasurements;
-  id("preparation").hidden=hasMeasurements;
-  id("operator-hint").hidden=choices.length>0;
-  id("files").textContent=(!hasMeasurements && choices.length ? "事業者一覧を開きました。電波を比較するには、測定記録も開いてください。" :
-    (!site && library.size ? "比較する地点を選んでください。" : "電波測定 "+state.scans.length+"回・事業者一覧の照会 "+choices.length+"回を読み込みました。"))+
-    (state.ignored?"（今回の対象外JSON "+state.ignored+"件）":"");
+  const loaded=library.size>0;
+  zone.classList.toggle("compact",loaded);
+  for(const key of ["intro","drop-label","import-hint","operator-hint","no-records"]) id(key).hidden=loaded;
+  if(loaded) zone.removeAttribute("aria-describedby");
+  else zone.setAttribute("aria-describedby",initialDescription);
+  for(const type of ["files","folder"]) id("pick-"+type).textContent=pickerLabel(type);
+  id("source-manager").hidden=!loaded;
+  if(!loaded) setManager(false);
+  id("conditions").hidden=!loaded;
+  id("records").hidden=!hasMeasurements&&!choices.length;
   id("snapshot-choice").hidden=!multiple || !hasMeasurements;
   id("operator-choice").hidden=!multiple;
   const details=id("operator-details");
-  if(details.hidden && choices.length && !hasMeasurements)details.open=true;
+  if(choices.length && !hasMeasurements)details.open=true;
   details.hidden=!choices.length;
-  if(!choices.length){id("operator-select").replaceChildren();id("operators").tBodies[0].replaceChildren();return;}
+  id("back-conditions").hidden=!hasMeasurements;
+  if(!choices.length){id("operator-select").replaceChildren();return;}
   id("operator-summary").textContent="事業者一覧の照会結果（照会"+choices.length+"回"+
     (multiple?"":"・4Gのネットワーク"+choices[0].networks.size+"件")+"）";
   const options=choices.map(s=>{
@@ -828,96 +1142,114 @@ function renderSources() {
   });
   if(multiple)setOptions(id("snapshot-select"),[["","事業者一覧を選ぶ"],...options],state.ops?.key||"");
   const inspector=id("operator-select");
-  const selected=multiple ? inspector.value : choices[0].key;
+  const selected=state.ops?.key || (choices.some(c=>c.key===inspector.value)?inspector.value:"");
   setOptions(inspector,multiple?[["","照会を選ぶ"],...options]:options,selected);
-  renderOperatorRows();
 }
 function render() {
   state.period=period();
   const v=analyze(state.scans.filter(s=>within(s,state.period)));state.view=v;
-  state.rawScan="";state.rawCode="";state.page=0;
-  id("modes").hidden=!state.ops;
+  state.rawScan="";state.rawCode="";state.excludedOnly=false;state.page=0;
+  rawOrigin=null;
+  id("export-feedback").hidden=true;
+  const hasMeasurements=state.measurements.size>0 || state.gaps.length>0;
+  id("modes").hidden=!state.ops || !hasMeasurements;
   document.querySelector('input[name="mode"][value="'+state.mode+'"]').checked=true;
   const filterSource=id("snapshot");
-  filterSource.textContent=state.ops && state.mode!=="all" ? "比較に使用　"+snapshotLabel(state.ops) :
-    (!state.ops && state.snapshots.size>1 ? "候補を絞るには、事業者一覧の照会を1つ選んでください。" : "");
-  filterSource.hidden=!filterSource.textContent || !state.measurements.size;
-  id("viewer").hidden=!state.measurements.size&&!state.gaps.length;
-  id("comparison-exports").disabled=!!state.period.invalid;
-  id("bands-exports").disabled=!!state.period.invalid;
-  id("cells-exports").disabled=!!state.period.invalid;
+  const query=state.ops?.checked ? printableTime(moment(state.ops.checked))+" に照会" : state.ops?.file;
+  filterSource.textContent=state.ops && state.mode!=="all" ? "事業者一覧　"+query :
+    "測定で見つかったすべてを比較します。"+(!state.snapshots.size?
+      "SIMで候補を絞るには、事業者一覧のJSONを追加してください。":
+      !state.ops?"候補を絞るには、事業者一覧の照会を1つ選んでください。":"");
+  filterSource.hidden=!hasMeasurements;
+  id("open-operators").hidden=!hasMeasurements || !state.snapshots.size;
+  id("reset-conditions").hidden=id("period").hidden=!hasMeasurements;
+  id("raw-section").hidden=id("viewer").hidden=!hasMeasurements;
+  renderOperatorRows();
   if(id("viewer").hidden){
     state.rawRows=[];id("plots").replaceChildren();id("comparison").tBodies[0].replaceChildren();id("bands").tBodies[0].replaceChildren();id("raw").tBodies[0].replaceChildren();
     id("announce").textContent=state.snapshots.size?"事業者の照会 "+state.snapshots.size+"回を読み込みました。":id("files").textContent;
     return;
   }
   renderSummary(v,state.period);preparePair(v);renderCharts(v);
-  setOptions(id("raw-scan"),[["","すべての測定"],...v.scans.map(s=>[s.key,(s.finish.ms===null?s.name+"（測定時刻不明）":fullTime(s.rows[0]))+"（"+s.rows[0].cycle+"回目）"])],"");
+  setOptions(id("raw-scan"),[["","すべての測定"],...v.scans.map(s=>[s.key,s.finish.ms===null?s.name+"（測定時刻不明）":fullTime(s.rows[0])])],"");
   setOptions(id("raw-code"),[["","すべてのネットワーク"],...v.stations.map(s=>[s.code,labelFor(s)])],"");
   renderRaw();
-  id("announce").textContent=id("count-codes").textContent+"、グラフ "+id("count-points").textContent+"、元データ "+v.rawCount+"行"+(v.gaps.length?"、"+id("gap-count").textContent:"");
+  id("announce").textContent=id("coverage").textContent+"、"+id("count-codes").textContent+"、元データ "+v.rawCount+"行"+
+    (v.excluded.size?"。"+id("exclusion-count").textContent:"");
 }
-const picker=id("open-picker"), menu=id("pick-menu"), zone=id("drop-zone");
-const menuItems=[id("pick-files"),id("pick-folder")];
-function showMenu(open,index=0) {
-  menu.hidden=!open;picker.setAttribute("aria-expanded",String(open));
-  if(open)menuItems[index].focus();
-}
-picker.onclick=()=>showMenu(menu.hidden);
-picker.onkeydown=e=>{
-  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();showMenu(true,e.key==="ArrowUp"?1:0);}
+const zone=id("drop-zone");
+const initialDescription=zone.getAttribute("aria-describedby");
+id("source-manager").onclick=()=>setManager(id("source-tools").hidden);
+id("open-operators").onclick=()=>{
+  if(state.ops)id("operator-select").value=state.ops.key;
+  renderOperatorRows();
+  id("operator-details").open=true;
+  scrollToControl(id("operator-summary"));
 };
-menu.onkeydown=e=>{
-  const i=menuItems.indexOf(document.activeElement);
-  if(e.key==="Escape"){e.preventDefault();showMenu(false);picker.focus();}
-  else if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)){
-    e.preventDefault();menuItems[e.key==="Home"?0:e.key==="End"?1:1-i].focus();
-  }
+id("back-conditions").onclick=()=>scrollToControl(id("open-operators"));
+id("back-comparison").onclick=()=>{
+  const origin=rawOrigin && rawOrigin.isConnected!==false?rawOrigin:id("result-title");
+  const disclosure=origin.closest?.("details");
+  if(disclosure)disclosure.open=true;
+  origin.scrollIntoView({block:"center"});
+  origin.focus({preventScroll:true});
 };
-document.addEventListener("pointerdown",e=>{if(!e.target.closest(".picker"))showMenu(false);});
-document.addEventListener("focusin",e=>{if(!e.target.closest(".picker"))showMenu(false);});
-for(const [index,inputId] of ["json-files","json-folder"].entries()){
-  const input=id(inputId);
-  menuItems[index].onclick=()=>{showMenu(false);picker.focus();input.click();};
+let lastPicker=id("pick-files");
+for(const type of ["files","folder"]){
+  const button=id("pick-"+type),input=id("json-"+type);
+  button.onclick=()=>{lastPicker=button;input.click();};
   input.onchange=()=>{
     const items=Array.from(input.files,file=>({file,path:file.webkitRelativePath||file.name}));
     input.value="";
     if(items.length)enqueue(items);
   };
 }
-const label=id("drop-label"),normalLabel=label.cloneNode(true);
-function dragState(active) {
-  if(zone.classList.contains("dragging")===active)return;
-  zone.classList.toggle("dragging",active);
-  if(active){showMenu(false);label.textContent="ここで離すと記録を開きます";}
-  else label.replaceChildren(...Array.from(normalLabel.childNodes,node=>node.cloneNode(true)));
-}
 const fileDrag=e=>Array.from(e.dataTransfer?.types||[]).includes("Files");
 let dragDepth=0;
-zone.addEventListener("dragenter",e=>{if(fileDrag(e)){e.preventDefault();dragDepth++;dragState(true);}});
-zone.addEventListener("dragover",e=>{if(fileDrag(e)){e.preventDefault();e.dataTransfer.dropEffect="copy";dragState(true);}});
-zone.addEventListener("dragleave",()=>{if(--dragDepth<=0){dragDepth=0;dragState(false);}});
-zone.addEventListener("drop",e=>{
-  e.preventDefault();dragDepth=0;dragState(false);
-  const transfer=e.dataTransfer;
-  // Native entries are available only during the synchronous drop event.
-  const items=Array.from(transfer.items||[]).filter(item=>item.kind==="file").map(item=>{
-    const entry=item.webkitGetAsEntry?.()||null, file=item.getAsFile();
-    return {entry,file,path:entry?.name||file?.name||""};
-  });
-  const sources=items.length?items:Array.from(transfer.files,file=>({file,path:file.name}));
-  if(sources.length)enqueue(sources);
+function endDrag(){dragDepth=0;id("drop-overlay").hidden=true;}
+document.addEventListener("dragenter",e=>{
+  if(!fileDrag(e))return;
+  e.preventDefault();dragDepth++;id("drop-overlay").hidden=false;
 });
 document.addEventListener("dragover",e=>{
-  if(fileDrag(e)&&!zone.contains(e.target)){e.preventDefault();e.dataTransfer.dropEffect="none";dragDepth=0;dragState(false);}
+  if(!fileDrag(e))return;
+  e.preventDefault();e.dataTransfer.dropEffect="copy";id("drop-overlay").hidden=false;
 });
-document.addEventListener("dragend",()=>{dragDepth=0;dragState(false);});
-document.addEventListener("drop",e=>{if(fileDrag(e)){e.preventDefault();dragDepth=0;dragState(false);}});
+document.addEventListener("dragleave",()=>{if(--dragDepth<=0)endDrag();});
+document.addEventListener("dragend",endDrag);
+document.addEventListener("drop",e=>{
+  endDrag();
+  if(!fileDrag(e) && !e.dataTransfer?.files?.length)return;
+  e.preventDefault();
+  const transfer=e.dataTransfer;
+  const items=Array.from(transfer.items||[]).filter(item=>item.kind==="file");
+  const sources=items.length?items.map(captureDrop):Array.from(transfer.files||[],file=>({file,path:file.name}));
+  if(sources.length)enqueue(sources);
+});
 
+// Acquire each item before leaving the drop event, even when a previous import is pending.
+function captureDrop(item){
+  let handle,entry,file;
+  try {handle=item.getAsFileSystemHandle?.().catch(()=>null);} catch {}
+  // Keep the entry and file for browsers that cannot return a handle.
+  try {entry=item.webkitGetAsEntry?.();} catch {}
+  try {file=item.getAsFile?.();} catch {}
+  return {handle,entry,file};
+}
 async function collectEntry(source,files,warnings) {
-  const {entry,file,path}=source;
+  const {entry,file}=source, handle=await source.handle;
+  const path=source.path||handle?.name||entry?.name||file?.name;
+  const folder=handle?handle.kind==="directory":entry?.isDirectory;
+  if(!path){
+    warnings.push({path});
+    return;
+  }
   try {
-    if(entry?.isDirectory){
+    if(folder && handle){
+      for await(const child of handle.values()){
+        await collectEntry({handle:child,path:path+"/"+child.name},files,warnings);
+      }
+    }else if(folder){
       const reader=entry.createReader();
       while(true){
         const children=await new Promise((resolve,reject)=>reader.readEntries(resolve,reject));
@@ -925,10 +1257,12 @@ async function collectEntry(source,files,warnings) {
         for(const child of children)await collectEntry({entry:child,path:path+"/"+child.name},files,warnings);
       }
     }else if(/\.json$/i.test(path)){
-      const data=file||await new Promise((resolve,reject)=>entry.file(resolve,reject));
+      const data=handle?await handle.getFile():file||await new Promise((resolve,reject)=>entry.file(resolve,reject));
       files.push({file:data,path});
     }
-  } catch(err){warnings.push((path||"フォルダー")+" を読み込めませんでした。"+err.message);}
+  } catch {
+    warnings.push({path,type:folder?"folder":"files"});
+  }
 }
 function collateScans() {
   const scans=[],conflicts=[];
@@ -948,7 +1282,7 @@ function collateScans() {
 let pending=Promise.resolve();
 function enqueue(sources) {
   pending=pending.then(()=>importFiles(sources)).catch(err=>{
-    state.warnings=["読み込みに失敗しました　"+err.message];warn();renderSources();render();
+    renderImportStatus(["読み込みに失敗しました　"+err.message+"\n「"+pickerLabel("files")+"」または「"+pickerLabel("folder")+"」から選び直してください。"]);
   });
 }
 function rebuild(warnings=[],choose=null){
@@ -966,7 +1300,8 @@ function rebuild(warnings=[],choose=null){
     state.ops=null;state.mode="all";state.explicitSnapshot=false;
     id("operator-select").value="";
   }
-  id("source-manager").hidden=!library.size;
+  if(site!==before) id("band-code").value="";
+  if(!library.size)clearPeriod();
   const select=id("source-select");
   setOptions(select,entries,library.has(select.value)?select.value:entries[0]?.[0]||"");
   id("site-choice").hidden=locations.size<2;
@@ -978,7 +1313,7 @@ function rebuild(warnings=[],choose=null){
   }
   options.sort((a,b)=>a[1].localeCompare(b[1],"ja")||a[0].localeCompare(b[0]));
   setOptions(id("site-select"),[["","地点を選択してください"],...options],site);
-  id("site-note").hidden=!site;
+  id("site-note").hidden=!site || (locations.size>1 && site!=="legacy");
   id("site-note").textContent=site==="legacy"?"地点情報のない記録です。同じ場所で測定したファイルだけを一緒に開いてください。":
     site?"測定地点　"+locations.get(site):"";
   id("export-feedback").hidden=true;
@@ -996,8 +1331,8 @@ function rebuild(warnings=[],choose=null){
   if(state.ops && !state.snapshots.has(previous)){state.ops=null;state.mode="all";state.explicitSnapshot=false;}
   if(choices.length===1 && !state.ops){state.ops=choices[0];state.mode="eligible";}
   if(choices.length>1 && !state.explicitSnapshot){state.ops=null;state.mode="all";}
-  state.warnings=[...warnings,...collateScans()];
-  warn();renderSources();render();
+  state.conflicts=collateScans();
+  renderImportStatus(warnings);renderSources();render();
   if(!library.size){
     id("files").textContent="読み込んだ記録はありません。";
     id("announce").textContent=id("files").textContent;
@@ -1006,27 +1341,39 @@ function rebuild(warnings=[],choose=null){
 id("site-select").onchange=()=>rebuild([],id("site-select").value);
 id("remove-source").onclick=()=>{
   library.delete(id("source-select").value);state.ignored=0;rebuild();
-  (library.size?id("source-select"):picker).focus();
+  (library.size?id("source-select"):lastPicker).focus();
 };
 id("clear-sources").onclick=()=>{
   library.clear();state.ignored=0;
-  for(const key of ["date-from","date-to","time-from","time-to"])id(key).value="";
-  rebuild();picker.focus();
+  rebuild();lastPicker.focus();
 };
 
 async function importFiles(sources) {
+  id("files").hidden=false;
   id("files").textContent="読み込み中…";zone.setAttribute("aria-busy","true");
   try {
     const warnings=[],files=[];
     for(const source of sources)await collectEntry(source,files,warnings);
-    let accepted=0, irrelevant=0;
+    let irrelevant=0;
     const records=[];
     for(const {file,path} of files) {
       try {
-        const record=await readRecord(file);
-        if(record){records.push({record,path});accepted++;}
+        let text;
+        try {text=await file.text();}
+        catch {warnings.push({path,type:"files"});continue;}
+        const record=await readRecord(file,text);
+        if(record)records.push({record,path});
         else irrelevant++;
-      }catch(err){warnings.push(path+" を読み込めませんでした。"+(err instanceof SyntaxError?"JSONの内容を確認してください。":err.message));}
+      }catch(err){
+        warnings.push({path,type:"files",reason:err instanceof SyntaxError?"JSONの内容を確認してください。":err.message});
+      }
+    }
+    state.ignored=irrelevant;
+    if(!records.length){
+      if(!warnings.length)warnings.push("測定または事業者一覧のJSONが見つかりません。記録のJSONファイルか、それを含むフォルダーを選んでください。");
+      // Rebuilding a view with no new data would reset the user's selections.
+      renderImportStatus(warnings);
+      return;
     }
     for(const {record:r,path} of records) {
       r.path=path;
@@ -1036,15 +1383,14 @@ async function importFiles(sources) {
       const prior=library.get(key);
       if(!prior||path.localeCompare(prior.path,"ja")<0)library.set(key,r);
     }
-    if(!accepted && !warnings.length)warnings.push("測定または事業者一覧のJSONが見つかりません。");
-    state.ignored=irrelevant;
     rebuild(warnings);
-
   }finally{zone.removeAttribute("aria-busy");}
 }
 id("snapshot-select").onchange=e=>{
   state.ops=state.snapshots.get(e.target.value)||null;
-  state.explicitSnapshot=!!state.ops;state.mode=state.ops?"eligible":"all";render();
+  state.explicitSnapshot=!!state.ops;state.mode=state.ops?"eligible":"all";
+  if(state.ops)id("operator-select").value=state.ops.key;
+  render();
 };
 id("operator-select").onchange=renderOperatorRows;
 const comparisonCols=["plmn","operator_name","rsrp_median_dbm","rsrp_min_dbm","rsrp_max_dbm",
@@ -1103,7 +1449,7 @@ function exportTable(table, format) {
     rows=state.rawRows.map(row=>columns.map(c=>row[c]));
   }else if(table==="bands"){
     columns=bandCols;
-    rows=v.bandRows;
+    rows=v.visibleBands;
   }else{
     columns=comparisonCols;
     rows=v.stations.map(s=>[s.code,s.name,s.med,s.min,s.max,s.weak?.scan.rows[0].finished_at||null,
@@ -1127,6 +1473,7 @@ function exportTable(table, format) {
   };
   const text=[columns,...rows].map(row=>row.map(field).join(sep)).join("\r\n")+"\r\n";
   if(protectedText){
+    id(table+"-exports").append(id("export-feedback"));
     id("export-feedback").hidden=false;
     id("export-feedback").textContent="数式と誤認される文字列の先頭に '（半角の引用符）を付けました。元の文字列はJSONで保存できます。";
   }
@@ -1135,9 +1482,14 @@ function exportTable(table, format) {
 }
 for (const [table, label] of [["comparison","比較表"], ["bands","周波数帯別の比較"], ["operators","事業者一覧"], ["cells","元データ"]]) {
   const group = id(table+"-exports");
+  const counter=element("span",undefined,"counts");
+  counter.id=table+"-save-count";
+  saveCounts.set(table,counter);
+  group.setAttribute("aria-describedby",counter.id);
+  group.append(counter);
   for (const format of ["csv","tsv","json"]) {
     const text = format.toUpperCase()+"で保存";
-    const button = element("button", text);
+    const button = element("button", format.toUpperCase());
     button.type = "button";
     button.setAttribute("aria-label", label+"を"+text);
     button.onclick = () => exportTable(table, format);
@@ -1150,10 +1502,32 @@ id("metric").onchange=e=>{
   if(state.view) renderCharts(state.view);
 };
 for(const key of ["date-from","date-to","time-from","time-to"])id(key).addEventListener("change",render);
-id("clear-period").onclick=()=>{for(const key of ["date-from","date-to","time-from","time-to"])id(key).value="";render();};
-id("raw-scan").onchange=()=>chooseRaw(id("raw-scan").value,state.rawCode);
-id("raw-code").onchange=()=>chooseRaw(state.rawScan,id("raw-code").value);
-id("clear-raw").onclick=()=>chooseRaw("","");
+function clearPeriod() {
+  for(const key of ["date-from","date-to","time-from","time-to"])id(key).value="";
+}
+id("clear-period").onclick=()=>{clearPeriod();render();};
+id("reset-conditions").onclick=()=>{
+  clearPeriod();
+  state.ops=state.snapshots.size===1?state.snapshots.values().next().value:null;
+  state.explicitSnapshot=false;state.mode=state.ops?"eligible":"all";
+  id("snapshot-select").value=state.ops?.key||"";
+  id("band-code").value="";
+  render();
+};
+id("band-code").onchange=()=>renderBands(state.view);
+id("exclusion-count").onclick=()=>chooseRaw("","",{origin:id("exclusion-count"),excludedOnly:true});
+id("show-excluded").onclick=()=>{
+  chooseRaw(state.rawScan,state.rawCode,{excludedOnly:true});
+  scrollToControl(id("raw-title"));
+};
+id("raw-scan").onchange=()=>chooseRaw(id("raw-scan").value,state.rawCode,{excludedOnly:state.excludedOnly});
+id("raw-code").onchange=()=>chooseRaw(state.rawScan,id("raw-code").value,{excludedOnly:state.excludedOnly});
+id("clear-raw").onclick=()=>{
+  chooseRaw("","");
+  id("announce").textContent=id("count-raw").textContent;
+  id("raw-title").focus({preventScroll:true});
+};
+id("pair").ontoggle=()=>{if(id("pair").open && !id("pair").hidden) updatePair();};
 id("first-code").onchange=e=>{state.first=e.target.value;updatePair();};
 id("second-code").onchange=e=>{state.second=e.target.value;updatePair();};
 </script>

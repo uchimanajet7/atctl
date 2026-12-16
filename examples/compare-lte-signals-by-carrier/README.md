@@ -7,37 +7,58 @@ site during the hours that matter to you. Record scans from an Onyx modem on a
 Mac, then open the JSON files in a browser. Scanning does not switch or lock
 the modem to a carrier.
 
+Get the [atctl source tree](https://github.com/uchimanajet7/atctl) for the
+samples and recording scripts. If you downloaded it from GitHub's **Code**
+menu, extract it first. To start with an Onyx, go to
+[Measure at your site](#measure-at-your-site).
+
+If you have recordings, drop the files or folder into the
+[viewer](compare-lte-signals.html). Scans alone are enough. Include the
+SIM operator list to narrow the comparison to carriers that were available
+or registered at the time of the query.
+
+If you have no recordings, see **測定記録がない場合** below the drop area.
+**モデムなしで試す** explains how to open the sample. Under **自分で測定する**,
+**Onyxで測定する手順** opens the [Japanese guide](README-ja.md) in a new tab.
+This section disappears when records load and returns when you remove the last one.
+
 ## Try it without a modem
 
-1. Get the [atctl source tree](https://github.com/uchimanajet7/atctl).
-   If you downloaded it from GitHub's **Code** menu, extract it first.
-2. In Finder, go to `examples/compare-lte-signals-by-carrier/` and open
+1. In Finder, go to `examples/compare-lte-signals-by-carrier/` and open
    [compare-lte-signals.html](compare-lte-signals.html) in a browser with
    JavaScript enabled.
-3. Drop the adjacent [sample-data](sample-data/) folder into the outlined area.
-   You can also click **記録を開く** (Open records) to select the folder or all
-   three JSON files. If prompted, check the folder name before continuing.
+2. Drag the adjacent [sample-data](sample-data/) folder anywhere on the page.
+   The entire window becomes the drop target during a file drag.
+   Alternatively, use **フォルダーを選択…** (Select folder) to open the same
+   folder or **ファイルを選択…** (Select files) to open all three JSON files.
+   If prompted, check the folder name before continuing.
 
-The viewer is in Japanese and processes the files locally. You can use it
-without a server, atctl, Node.js or a SIM. All sample data is fictional.
+The HTML file alone can compare saved records. To display the icon in the
+browser tab and page heading, keep [favicon.svg](favicon.svg) next to the HTML file.
+The viewer is in Japanese and processes the files locally without a server,
+atctl, Node.js or a SIM.
+All sample data is fictional.
 
 **Only Alpha appears initially.** With a single operator list, the viewer
 selects networks marked available or current at the time of that query.
-Change **比較するネットワーク** (Networks to compare) to see how the comparison changes.
+To compare all three fictional carriers, choose **測定で見つかったすべて**
+(All networks seen in scans) under **比較条件** (Comparison filters) →
+**比較対象** (Networks to compare).
 
-| Filter | Comparison rows | Chart points | Source rows |
+| Filter | Comparison rows | Observations per chart | Source rows |
 |---|---:|---:|---:|
-| Available or current at query time | 1 | 2 | 4 |
-| All LTE networks on the selected list, including forbidden and unknown | 2 | 4 | 6 |
-| All networks seen in scans | 3 | 6 | 8 |
+| Available or current at query time | 1 | 2 of 2 | 4 |
+| All LTE networks on the selected list, including forbidden and unknown | 2 | 2 of 2 | 6 |
+| All networks seen in scans | 3 | 2 of 2 | 8 |
 
 Alpha has a median signal strength of −86 dBm. Beta has a stronger median
 of −75 dBm but is marked forbidden. Gamma appears in the scans only. Check
-**事業者一覧の照会結果** (Operator query results) to see the list behind the filter.
+**一覧を確認** (View list) to see the list behind the filter. Use
+**比較条件に戻る** to return to the filters.
 
 ## Measure at your site
 
-### Prepare the Mac and modem
+### 1. Prepare the Mac and modem
 
 - Use an Apple Silicon Mac with macOS 12 or later, zsh in Terminal, a SORACOM
   Onyx (Quectel EG25-G) and a SIM configured for LTE registration.
@@ -45,8 +66,11 @@ of −75 dBm but is marked forbidden. Gamma appears in the scans only. Check
   the [Quectel presets](../presets/quectel.toml) directly and use the
   [SORACOM Sequences](../sequences/soracom.toml) for optional traffic.
 - Read the definitions and [authorization rules](../../docs/SAFETY.md#direct-send-policy)
-  first. The scripts check the operations and pass `--yes --allow-unknown`
-  for some scan and setup commands. You will not receive a separate atctl
+  first. At startup, each script shows the atctl version and checks the
+  operations and approvals before sending commands. The scripts pass
+  `--yes --allow-unknown` for some scan and setup commands. In versions
+  that treat this as additional permission, the same arguments work when
+  atctl recognizes those operations. You will not receive a separate atctl
   prompt for each operation. Restarting the modem requires confirmation.
 
 In Terminal, type `cd ` with a trailing space, drag the repository root
@@ -68,6 +92,8 @@ cargo build --locked && export PATH="$PWD/target/debug:$PATH"
 command -v atctl
 ```
 
+Check that `command -v atctl` points to `target/debug/atctl` in this checkout.
+
 Insert the SIM and connect the Onyx. If macOS requests USB access, check the
 device name. Close other apps using the modem and wait for LTE idle mode.
 
@@ -76,39 +102,68 @@ atctl --version
 atctl devices
 ```
 
-The scripts select a single Quectel `EG25-G` automatically. If several match
-or USB numbers change, identify the device and append `--bus NUMBER --address NUMBER`
-to each script invocation using the numbers shown by `atctl devices`.
-See [USB troubleshooting](../../docs/TROUBLESHOOTING.md#usb-modem-is-not-visible-in-the-usb-tree)
-if you cannot find the modem.
+Look for manufacturer Quectel and product `EG25-G`. The scripts select a
+single match automatically. If several match or USB numbers change, append
+`--bus NUMBER --address NUMBER` to each script invocation using the numbers
+on the target's row. If the modem is missing, check the connection and macOS
+permissions, then rerun `atctl devices`. Use `atctl devices --all-usb` to
+[check USB visibility](../../docs/TROUBLESHOOTING.md#usb-modem-is-not-visible-in-the-usb-tree).
 
-### Take one measurement
+### 2. Set the recording folder and working directory
 
-Start in the repository root. This example creates `measurements/site-a` next
-to the repository. Use a separate folder per site. Its name becomes the site
-label, so avoid personal names and addresses.
+Run these two lines from the repository root and use the same terminal for
+the remaining steps. In this example, the scripts create `measurements/site-a`
+next to the repository. Start with an empty folder for each site and reuse it
+for that site. Its name becomes the site label, so avoid personal names and addresses.
+
+To select either folder in Finder, replace the corresponding line in the example.
+
+- Line 1 sets the recording folder. Type `records=` with no trailing space,
+  drag the recording folder into Terminal and press Return.
+- Line 2 changes to the script folder. Type `cd ` with a trailing space,
+  drag `examples/compare-lte-signals-by-carrier` into Terminal and press Return.
 
 ```zsh
 records="$PWD/../measurements/site-a"
 cd examples/compare-lte-signals-by-carrier
+```
+
+All three scripts use `caffeinate -di` while running to prevent display sleep
+and idle system sleep. Keep the lid open on a MacBook.
+
+### 3. Choose a measurement method
+
+Choose one method. You can start a series without running a single scan first.
+
+| Goal | Method |
+|---|---|
+| Check current signal conditions | [Take one measurement](#take-one-measurement) |
+| Compare changes and stability over time | [Record a series](#record-a-series) |
+
+For either method, the script checks the modem response, model, automatic
+network mode (`nwscanmode=0`) and idle state (`NOCONN`). It selects all LTE bands for
+scanning if needed and enables RSSI output once at startup. If setup fails,
+the script stops before scanning. If a cell lacks RSSI after setup, the
+script still records its signal strength and quality. The settings stay in
+place when the script exits. See
+[scan settings and RSSI](../../docs/PRESETS.md#include-rssi-in-quectel-lte-scans).
+
+#### Take one measurement
+
+Run the following command in the terminal from
+[step 2](#2-set-the-recording-folder-and-working-directory).
+
+```zsh
 ./record-lte-signals --output-dir "$records"
 ```
 
-The script checks the modem response, model, automatic network mode
-(`nwscanmode=0`) and idle state (`NOCONN`). It selects all LTE bands for
-scanning if needed and enables RSSI output once at startup. These settings
-are left in place when the script exits. See
-[scan settings and RSSI](../../docs/PRESETS.md#include-rssi-in-quectel-lte-scans).
+When the script reports the saved file and cell count, continue to step 4
+to filter by SIM or go straight to [step 5](#5-open-the-recordings).
 
-When the script reports the saved file and cell count, open your recording
-folder in the viewer. If the samples are still open, expand
-**読み込んだ記録を確認・解除** (Review loaded records) and click **すべて外す**
-(Remove all) first. A single scan shows a point per network. Reopen the
-folder after collecting more records.
+#### Record a series
 
-### Record a series
-
-In the same terminal, choose an interval and duration in seconds. The example
+In the terminal from [step 2](#2-set-the-recording-folder-and-working-directory),
+choose an interval and duration in seconds. The example
 below schedules seven scans five minutes apart, including the start and end
 of a 30-minute period. Press Control+C to stop early.
 
@@ -117,40 +172,156 @@ of a 30-minute period. Press Control+C to stop early.
   --interval-seconds 300 --duration-seconds 1800
 ```
 
-The terminal shows the next scan time and planned end time. The final reply
-may arrive after the end time. All three scripts use `caffeinate -di` while
-running to prevent display sleep and idle system sleep. Keep the lid open on
-a MacBook.
+To enter the timing at the prompts instead, run these three lines **one at
+a time**. For each of the first two lines, enter a positive whole number of
+seconds when prompted.
 
-### Filter by the SIM's operator list
+```zsh
+read 'interval?Measurement interval (seconds): '
+read 'duration?Recording duration (seconds): '
+./record-lte-signals --output-dir "$records" --interval-seconds "$interval" --duration-seconds "$duration"
+```
 
-After scanning, query the list using the same output folder. Repeat this
-step after changing SIMs.
+While waiting, check the number of successful scans, the next regular scan
+time and position, the next communication time if any, and the planned end.
+The last reply may arrive later. **測定条件** shows the actual first scan
+start and last scan finish alongside the configured schedule. **電波測定結果**
+counts successes, missing measurements, failures, skipped scans and
+unverified results. Regular slots remaining at an early stop appear separately
+and do not count as skipped. To compare without filtering by SIM, go to
+[step 5](#5-open-the-recordings).
+
+### 4. Filter by the SIM's operator list (optional)
+
+To narrow the comparison to networks available or current at query time,
+run this command after scanning in the same terminal with the same recording
+folder. Repeat this step after changing SIMs.
 
 ```zsh
 ./record-operator-list --output-dir "$records"
 ```
 
-Open the list together with the scans. If there are several lists, select
-the query you want to use. The list only filters the view. Opening scans
-alone lets you compare all observed networks.
+After the SIM check, the script shows the expected wait. **[成功] 事業者一覧の取得**
+reports rows by radio technology. **[完了]** gives the elapsed time through
+saving and the output file. Filtering leaves the measurements unchanged.
+
+### 5. Open the recordings
+
+1. In Finder, open `examples/compare-lte-signals-by-carrier/compare-lte-signals.html`
+   or return to the viewer tab if it is already open.
+2. If the samples are still open, choose **記録を管理** (Manage records)
+   and **すべて外す** (Remove all). This leaves the files on your Mac intact.
+3. Drop the recording folder from step 2 (`measurements/site-a` in the
+   example) onto the page. For one day, drop just the date folder. Include
+   the operator list with the scans if you want to filter by SIM. You can
+   drop files and folders together. If a folder fails to load, follow the
+   message and retry with **フォルダーを選択…** (Select folder) or
+   **フォルダーを追加…** (Add folder). Records that loaded successfully stay open.
+4. Check the counts for **測定記録** (Measurements) and **事業者一覧**
+   (Operator lists) at the top of the page. One scan shows one point per
+   observed network.
+
+Reopen the folder after collecting more records. Use **ファイルを追加…**
+(Add files), **フォルダーを追加…** (Add folder) or drop more records anywhere
+on the page. With several lists, choose the query under **比較に使う事業者一覧**.
+Inspecting or saving another query in **事業者一覧の照会結果** leaves that
+selection unchanged. You can open a list alone to inspect and save it.
+Opening scans alone lets you compare all observed networks.
+
+## Read and export the results
+
+1. Under **比較条件**, select one site if several are present. Check **期間・時間帯**
+   (Date and time range). The last date is included, the daily end time is
+   excluded. **条件をリセット** restores the full period and the initial network
+   filter at that site. With several operator lists, choose one in
+   **比較に使う事業者一覧**. Inspecting or saving another query under
+   **事業者一覧の照会結果** leaves the active filter intact. A list alone can
+   also be inspected and saved.
+2. Under **キャリア別の比較**, compare the observation counts, median, minimum
+   and maximum RSRP and median RSRQ. **観測 2/2回** means that both successful
+   scans yielded a representative value for that network. One observation
+   cannot show variability. The viewer takes the strongest eligible,
+   unbarred cell (CBA=0) per PLMN per scan and the median RSRQ of tied
+   strongest cells. Expand the details below the table for the time of
+   weakest reception, quality range and barred-only counts.
+3. Under **電波の推移**, switch between strength and quality. All charts for
+   a metric share the same scales. Select a point by click, Enter or Space,
+   or select the weakest time in the details to see the original cells for
+   that scan and network. **比較に戻る** returns to your place.
+4. Under **詳細な比較**, select two networks. Compare counts in each direction,
+   ties and per-scan differences for scans with both observations.
+   Use **周波数帯別の比較** to inspect bands for a selected network.
+5. Check **保存対象** (Rows to save) before saving CSV, TSV or JSON from
+   the network, band, operator or source table. All matching pages are
+   included. Band and source filters apply only to their respective tables.
+   Select source rows by scan finish time and network. The exported
+   `cycle` numbers all scans loaded for the site.
+
+Radio measurements alone cannot establish whether a network will accept the
+SIM or what throughput it will deliver. Dated folders contain `lte-scan-*.json`,
+`operator-scan-*.json` and `lte-gap-*.json` for skipped or unverified scans.
+`collection-events.log` records progress. The `atctl/` folder contains masked
+history and logs. Review site labels, cell IDs and file paths before sharing.
+
+### When the viewer excludes cells from a comparison
+
+The viewer excludes a cell when **RSRP, RSRQ and RSSI are all recorded as
+zero**. For example, among 0, −93 and −96 dBm for the same network and scan,
+0 dBm is the maximum. If the first cell has three zeros, the strongest remaining
+reading is −93 dBm. A zero RSRQ alone or an absent RSSI does not trigger this rule.
+
+When affected rows exist, the link below the comparison opens those rows.
+The source table explains the reason once. A **※** column marks affected
+rows only when mixed with other rows. Choose **該当する○行を表示** to inspect
+just those rows within the current source filters. **絞り込みを解除** restores
+all rows for the comparison. Source CSV, TSV and JSON exports retain the
+original values and columns of all matching rows without the annotation.
+
+The same rule applies to network and band comparisons, paired scans, charts
+and comparison exports. A scan with no remaining candidate for a network
+leaves a gap in that network's chart and contributes no observation. It still
+counts as a successful scan. The access restriction (CBA) is checked separately.
+
+Open **判定方法と参考資料** for the following sources.
+
+- [Quectel AT Commands Manual §6.15](https://forums.quectel.com/uploads/short-url/w8Y0o7voqL5apyCaZtpszM0up1D.pdf#page=101) shows −74 dBm RSRP with 0 dB RSRQ. The [example with RSSI](https://forums.quectel.com/uploads/short-url/w8Y0o7voqL5apyCaZtpszM0up1D.pdf#page=102) puts RSSI immediately before the final CBA field.
+- [3GPP TS 36.133 V19.6.0 §9.1.4](https://www.etsi.org/deliver/etsi_ts/136100_136199/136133/19.06.00_60/ts_136133v190600p.pdf#page=826) defines an LTE RSRP reporting range of −156 to −44 dBm.
+
+The viewer applies this rule to avoid overstating signal strength. These
+references do not establish why the three zeros occurred or whether the
+device was out of coverage.
 
 ## Read the terminal output
 
-All three scripts show the local time, the action in Japanese and the reviewed
-AT command in parentheses. The script handles the commands. You do not need
-to type them. Check the result following the action. An excerpt from a
-single scan looks like this.
+Read each event from left to right as **time → [state] → operation → details**.
+Check the selected device and recording directory first. The scripts run
+the AT commands shown in the output. You do not need to type them.
+
+| State | How to read it |
+|---|---|
+| `[準備中]`, `[情報]` | Preparation, selected target, schedule or next action |
+| `[実行中]`, `[待機中]` | No input needed. Check elapsed time for an operation or time remaining until the next slot |
+| `[入力待ち]` | Answer the restart prompt |
+| `[確認済み]`, `[成功]` | A verified condition or a successful operation |
+| `[完了]` | The task finished. Check the result, saved path and any unchecked conditions |
+| `[欠測]`, `[未実行]` | A scan returned no 4G cell values, or the operation did not start |
+| `[失敗]`, `[結果不明]` | Check whether the operation failed or the outcome could not be verified. Read the reason and recovery step |
+| `[注意]`, `[取消]`, `[停止]` | Check whether work continues, the reason, saved results and any recovery step |
+
+This excerpt shows a single scan. Paths are shortened in these examples.
 
 ```text
-11:59:29  走査範囲を4G全バンドに設定します（AT+QOPSCFG="scancontrol",2）。
-11:59:29  走査範囲を再確認します（AT+QOPSCFG="scancontrol"）。
-11:59:29  無線方式を再確認します（AT+QCFG="nwscanmode"）。
-11:59:29  待受状態を再確認します（AT+QENG="servingcell"）。
-11:59:29  4GセルのRSSI出力を有効にします（AT+QOPSCFG="displayrssi",1）。
-11:59:29  測定準備完了　4G全バンド・RSSI出力設定済み・待受中
-11:59:30  4Gセルを走査します（AT+QOPS）。
-11:59:58  電波測定成功　PLMN 10 件　4Gセル 38 行　RSSI 38/38 行　走査から保存まで 28 秒
+11:59:29  [実行中]    4G全バンドの設定    AT+QOPSCFG="scancontrol",2
+11:59:29  [実行中]    走査範囲の再確認    AT+QOPSCFG="scancontrol"
+11:59:29  [実行中]    無線方式の再確認    AT+QCFG="nwscanmode"
+11:59:29  [実行中]    待受状態の再確認    AT+QENG="servingcell"
+11:59:29  [実行中]    RSSI出力の設定      AT+QOPSCFG="displayrssi",1
+11:59:29  [確認済み]  測定準備            4G全バンド・RSSI有効・待受中
+11:59:30  [実行中]    電波測定            AT+QOPS
+11:59:58  [成功]      電波測定            PLMN 10件・4Gセル 38行・RSSI 38/38行
+11:59:58  [完了]      単発測定
+          所要時間        28秒（走査から保存まで）
+          保存先          /path/to/records/2026-01-15/lte-scan-….json
 ```
 
 When all LTE bands are already selected, **変更はありません** means the
@@ -169,44 +340,39 @@ number and groups the commands used to recheck conditions.
 | List operators | `AT+COPS=?` | Rows by network technology and saved path |
 | Restart | `AT+CFUN=1,1` | Confirmation, acceptance, USB disconnect and rediscovery. Check LTE readiness separately |
 
-Use `--help` for usage and output guidance, `--progress plain` to stop
-per-second updates and `NO_COLOR=1` to turn off colors. Text results remain
-available in both modes.
-
-## Read and export the results
-
-1. Choose a site and **期間・時間帯** (Date and time range). Compare successful
-   scans with the number of times each network appeared.
-2. For each network code (PLMN) and scan, the viewer uses the strongest RSRP
-   among cells that are not barred (CBA=0). Compare medians, the weakest
-   observations and RSRQ. Tied cells contribute their median RSRQ. The source
-   table also shows RSSI when available.
-3. Use **同じ測定で2つのネットワークを比べる** to compare two networks in the
-   same scans. Check **周波数帯別の比較** for results by band. Select a point
-   on the chart to inspect the corresponding cell records.
-4. Save the carrier comparison, band comparison, operator list or source data
-   as CSV, TSV or JSON from the corresponding table.
-
-Radio measurements alone cannot establish whether a network will accept the
-SIM or what throughput it will deliver. Dated folders contain `lte-scan-*.json`,
-`operator-scan-*.json` and `lte-gap-*.json` for skipped or unverified scans.
-`collection-events.log` records progress. The `atctl/` folder contains masked
-history and logs. Review site labels, cell IDs and file paths before sharing.
+Use `--help` for usage and output guidance. The default `--progress auto`
+updates elapsed time on the same line during scans, operator queries and
+USB waits after a restart. Passing `--progress plain` or redirecting standard
+error to a file disables per-second updates and keeps one line per event.
+`NO_COLOR=1` disables colors. A narrow terminal stacks details and result fields.
+`collection-events.log` includes full timestamps and the script name and
+omits colors and live clock updates.
 
 ## Optional traffic during a series
 
-By default, the script schedules no traffic. For a series, you may add one
-of the following options. Traffic uses the Onyx SIM and can incur charges.
+By default, the script schedules no traffic. To send traffic during a series,
+add one option from the table followed by the interval in seconds.
+Traffic uses the Onyx SIM and can incur charges.
 The Sequence activates PDP context 1 if needed.
+
+If you need to build atctl after entering `examples/compare-lte-signals-by-carrier`,
+use these two lines in place of the [build command in step 1](#1-prepare-the-mac-and-modem).
+
+```zsh
+(cd ../.. && cargo build --locked) && export PATH="$PWD/../../target/debug:$PATH"
+command -v atctl
+```
 
 | Option | Action |
 |---|---|
 | `--ping-interval-seconds` | Send four requests to `pong.soracom.io` per run |
 | `--ntp-interval-seconds` | Read the time from `100.127.0.123` without setting the modem clock |
-| `--dns-interval-seconds` | Check the DNS cache setting and resolve `ntp.soracom.io` |
+| `--dns-interval-seconds` | Check the cache setting and resolve `ntp.soracom.io` with the configured DNS servers. This leaves DNS settings unchanged and sends no NTP request |
 | `--tcp-interval-seconds` | Send a numbered JSON message to [SORACOM Unified Endpoint](https://users.soracom.io/ja-jp/docs/unified-endpoint/entry-points/) at `unified.soracom.io:23080` |
 
-This example schedules one NTP query 18 minutes after the start.
+This example schedules one NTP query 18 minutes after the start. For PING
+or DNS, replace `--ntp-interval-seconds` with the corresponding option in
+the table. Use an empty recording folder for each trial.
 
 ```zsh
 ./record-lte-signals --output-dir "$records" \
@@ -232,6 +398,42 @@ acknowledgement. The script requires the Sequence to finish successfully,
 including the acknowledgement and socket close. This confirms TCP delivery
 to the peer. Check the destination service separately for processing.
 
+### Scan immediately after successful traffic
+
+Add `--scan-after-send` to a series with one PING, NTP, DNS or TCP interval
+to compare the first scan after each successful request with the next
+scheduled scan. Omit the flag to keep only scheduled scans.
+
+```zsh
+./record-lte-signals --output-dir "$records" \
+  --interval-seconds 120 --duration-seconds 1800 \
+  --tcp-interval-seconds 300 --scan-after-send
+```
+
+The script checks the device, scan settings and network mode again, then
+reads `AT+QENG="servingcell"` once. It runs `AT+QOPS` immediately on
+[`NOCONN`](https://forums.quectel.com/uploads/short-url/w8Y0o7voqL5apyCaZtpszM0up1D.pdf#page=107).
+If idle mode is unconfirmed, it records a skipped scan and stops without
+retrying. An all-lost PING does not trigger a scan. An unverified exchange
+stops the series. The same `--stop-after-empty` limit applies across both
+kinds of scan.
+
+The example schedules 16 regular scans and up to five extra scans. At
+minutes 10 and 20 the regular scan goes first. No send starts at minute 30.
+Successful extra scans add to the total without advancing the regular
+scan number or resetting either schedule. In this example, if every scan
+succeeds, **電波測定結果** shows 16 regular scans (予定時刻ごと), five
+post-communication scans (通信成功ごと) and 21 total (合計) under the same
+outcome columns. **通信結果** counts the five TCP exchanges separately.
+
+All scans use `lte-scan-YYYYMMDD-HHMMSS-<uuid>.json` in the same dated
+folder. Open the folder to compare all measurements, including earlier
+filenames. To trace a scan after communication, check the time and saved
+path in `collection-events.log`. Its `scheduled_at` marks the return of the
+communication command. Compare it with `started_at` for the delay until the scan.
+
+### Read communication results
+
 Each request shows the method and destination first. After execution,
 **使用コマンド** lists command names from the masked transcript in first-use
 order. Repeated queries appear once. The payload stays hidden. Each Sequence
@@ -247,18 +449,31 @@ checks `AT+QIACT?` and only lists `AT+QIACT=1` if it activated the context.
 For example, a TCP acknowledgement looks like this.
 
 ```text
-12:30:08  TCP確認応答を受信しました　送信番号 1　19 バイト
-12:30:08  使用コマンド　AT+QIACT?　AT+QIOPEN　AT+QISEND　AT+QIRD　AT+QICLOSE
+12:30:08  [成功]      TCP通信             確認応答受信・送信番号2・19バイト・切断済み
+          使用コマンド    AT+QIACT?　AT+QIOPEN　AT+QISEND　AT+QIRD　AT+QICLOSE
 ```
 
-**完了未確認** means that a command in the transcript does not establish delivery.
+**通信結果** uses the columns 実行, 成功, 失敗 and 結果不明. The attempt count
+is the sum of successes, confirmed failures (`[失敗]`) and unverified
+exchanges (`[結果不明]`). A verified all-lost
+PING counts as a failure. Regular scans continue without a post-send scan.
+A confirmed Sequence error or an unverifiable exchange stops the series.
+Check the masked log before resuming. **完了未確認** means the listed commands
+alone cannot establish delivery.
 The first request is due after the specified interval. Scans take priority
 when both are due. No new request starts at or after the end time. DNS can
-return a cached result. Without other traffic, a gap at least as long as
+return a cached result without sending any traffic. Without other traffic,
+a gap at least as long as
 the [idle timeout](https://support.soracom.io/hc/en-us/articles/58765553358489-Will-My-IoT-SIM-Session-Timeout-After-a-Certain-Amount-of-Time)
-may allow the connection to expire before the next request. Check the log
-for traffic results. If a scan includes a traffic reply, the script marks
-the scan as unverified and stops.
+may allow the connection to expire before the next request. If you know
+the timeout, choose a shorter interval. The script attempts communication
+at the specified interval even when the timeout is unknown.
+
+Check `collection-events.log` for request times, results and the scans before
+and after each request. For DNS it also records the cache setting, address
+count and TTL. If a scan includes a traffic reply, the script marks the
+scan as unverified and stops. The viewer excludes its readings from the
+comparison table, charts and source rows.
 
 ## If a scan returns no measurements
 
@@ -266,19 +481,24 @@ For example, a failed idle check identifies the command and tells you to
 end other traffic and wait for stable registration. The scan did not run.
 
 ```text
-12:35:00  待受状態を確認できません（AT+QENG="servingcell"）。通信を終了し、登録が安定してから再開してください。　マスク済みログ /path/to/records/atctl/logs
+12:35:00  [失敗]      待受状態の確認      AT+QENG="servingcell"
+          状況            待受状態を確認できません
+          対処            通信を終了し、登録が安定してから再開してください。
+          マスク済みログ  /path/to/records/atctl/logs
+12:35:00  [未実行]    電波測定            測定準備で停止しました。
 ```
 
 | Display | Meaning |
 |---|---|
-| 欠測 | The response contained no LTE cell measurements. The viewer shows セル応答なし |
-| 失敗 or タイムアウト | The scan failed or timed out. The viewer counts エラー and タイムアウト separately |
+| 欠測 | The response contained no LTE cell measurements |
+| 失敗 or タイムアウト | The scan failed or timed out. The viewer breaks down 失敗 into エラー and タイムアウト |
 | 未実行 | Timing or a pre-scan condition prevented the scan |
 | 結果不明 | The response could not be matched to the scan, including mixed traffic replies |
 
 The viewer treats an `AT+QOPS` reply containing only `OK` as a missing
 measurement and excludes it from signal statistics. By default, the series
-stops after one such reply and keeps the records collected so far. Check
+stops after one such reply. Timeouts and unverified results also stop the
+series. Records collected so far remain on disk. Check
 `collection-events.log` and `atctl/logs/` for the idle state, settings and
 errors. The script never restarts the modem automatically.
 
@@ -288,9 +508,29 @@ To restart manually, stop recording first. A restart interrupts connectivity.
 ./restart-modem --output-dir "$records"
 ```
 
-Check the target. At `[y/N]` enter `y` or `yes` to restart once. Press Return
-or enter `n` to cancel. After USB rediscovery, wait for LTE idle mode and
-try a single scan.
+Check the target. At `再起動しますか？ [y/N]`, enter `y` or `yes` and press
+Return to restart once. To cancel, press Return with no input or enter
+`n` or `no` and press Return. Answers are case-insensitive. Other input
+repeats the prompt. Control+C also cancels at the prompt. Cancellation
+leaves the restart request unsent. After approval, look for these events.
+
+```text
+19:18:50  [確認済み]  再起動要求の受付
+19:18:50  [待機中]    USB切断
+19:18:58  [確認済み]  USB切断
+19:18:58  [待機中]    USB再検出
+19:19:11  [確認済み]  USB再検出           Onyx候補（bus=1 address=4）
+19:19:11  [完了]      再起動手順
+          確認済み        再起動要求の受付・USB切断・USB再検出
+          未確認          LTEの復帰
+          記録先          /path/to/records/collection-events.log
+```
+
+Completion covers the accepted request and USB checks. LTE readiness is
+still unconfirmed. Verify the device and wait for LTE idle mode before
+starting a single scan or a series. The suggested single scan is optional.
+If interrupted after submission or acceptance is unknown, check USB and
+the logs before considering another request.
 
 ## Other options
 

@@ -32,15 +32,15 @@ prepare_communication() {
   [[ -r $sequence_file ]] &&
     atctl sequence show "$sequence_name" --sequence-file "$sequence_file" --json > "$f" &&
     matches_sequence "$f" && review_matches_policy "$f" "$sequence_policy" ||
-    { event "${communication}の定義と承認区分を照合できません。atctl と $sequence_file を確認してください。" error; return 1; }
+    { issue 定義の確認 "${communication}の定義と承認区分を照合できません。" "atctl と $sequence_file を確認してください。"; return 1; }
 }
 
 check_dns_cache() {
-  check_query dns-cache-quectel 'DNSキャッシュ設定を確認します' '^\+QICFG: *"dns/cache", *[01]$' \
+  check_query dns-cache-quectel 'DNSキャッシュ設定の確認' '^\+QICFG: *"dns/cache", *[01]$' \
     'DNSキャッシュ設定を確認できません' || return 1
   local enabled=無効
   [[ $reply_lines[1] == *1 ]] && enabled=有効
-  event "DNSキャッシュ設定　${enabled}（照会のみ）"
+  event 確認済み DNSキャッシュ設定 "${enabled}（照会のみ）"
 }
 
 # JSON status comes from atctl. Extract display values only from the modem
@@ -93,7 +93,7 @@ read_communication() {
       if (( !active )); then phase="${communication}送信前"
       elif (( complete )); then phase="${result_label}受信後"
       else phase="${result_label}受信前"; fi
-      event "PDPコンテキスト$match[1]の無効化通知（$phase）" warn || return 1
+      event 注意 "PDPコンテキスト$match[1]の無効化通知" "$phase" || return 1
       continue
     fi
     (( active )) || continue
@@ -153,10 +153,33 @@ steps_match() {
   done
 }
 
+# Only a matching, masked execution and its terminal step can confirm
+# a failed exchange. A timeout or inconsistent reply leaves delivery unknown.
+confirmed_failure() {
+  local file=$1 last verdict key
+  [[ $(field "$file" masked bool) == true ]] || return 1
+  last=$(field "$file" steps array) || return 1
+  (( last > 0 )) || return 1
+  local step="steps.$(( last - 1 )).status"
+  case $(/usr/bin/plutil -type status "$file" 2>/dev/null) in
+    string)
+      verdict=$(field "$file" status string) || return 1
+      [[ ( $verdict == error || $verdict == no-carrier ) &&
+         $(field "$file" "$step" string) == "$verdict" ]] ;;
+    dictionary)
+      for key in cme-error cms-error; do
+        verdict=$(field "$file" "status.$key" string) || continue
+        [[ -n $verdict && $(field "$file" "$step.$key" string) == "$verdict" ]] && return 0
+      done
+      return 1 ;;
+    *) return 1 ;;
+  esac
+}
+
 send_communication() {
   local due=$1 end=$2 response="$work/communication.json" log_detail='' ntp_time=''
-  local context_action='' loss_kind=info
-  local payload='' send_label='' action
+  local context_action=''
+  local payload='' send_label='' action="${communication}通信"
   local -a rc flags=("${sequence_flags[@]}")
   # read_communication appends in order. Repeated ACK queries appear once.
   local -aU used_commands=()
@@ -175,17 +198,13 @@ send_communication() {
     payload_bytes=${#payload}
     flags+=(--param "payload=$payload")
   fi
-  case $communication in
-    PING) action='PINGを実行します' ;;
-    NTP) action='NTPで時刻を取得します' ;;
-    DNS) action='DNSで名前解決します' ;;
-    TCP) action='TCP通信を開始します' ;;
-  esac
-  detailed_event "$sequence_name　$sequence_file" "${action}${send_label}　$destination_label　予定 $REPLY" || return 1
+  detailed_event "$sequence_name　$sequence_file" 実行中 "$action" "$destination_label$send_label　予定 $REPLY" || return 1
   communication_runs=$send_number
   atctl sequence run "$sequence_name" --sequence-file "$sequence_file" "${usb[@]}" \
-    --json "${flags[@]}" 2>&1 > "$response" | watch_notices "${communication}応答待ち"
+    --json "${flags[@]}" 2>&1 > "$response" | watch_notices "${action}の応答"
   rc=("${pipestatus[@]}")
+  # Capture the return of atctl before parsing its transcript.
+  send_finished=$EPOCHREALTIME
   local expected=ok
   integer exit_code=0
   if (( rc[2] == 0 )) && matches_sequence "$response" && read_communication "$response"; then
@@ -193,48 +212,67 @@ send_communication() {
     if [[ $communication == PING ]] && (( !received )); then expected=error exit_code=1; fi
     if (( rc[1] == exit_code )) && [[ $(field "$response" status string) == "$expected" ]] &&
         steps_match "$response" "$expected"; then
-      log_detail=${context_action:+　$context_action}
       [[ $expected == ok ]] && (( ++communication_success ))
+      local verdict=成功 value=''
       case $communication in
         PING)
           (( ++ping_verified, ping_sent += sent, ping_received += received, ping_lost += lost ))
-          (( lost )) && loss_kind=warn
-          local verdict='PING疎通成功' kind=ok
-          (( received )) || { verdict='PING応答なし'; kind=warn; }
-          event "$verdict" "$kind" "　送信 $sent　受信 $received　" info "損失 $lost" "$loss_kind" ;;
-        NTP) event 'NTP取得成功' ok "　${ntp_time}（モデムの時計は変更していません）" ;;
-        DNS) event 'DNS名前解決成功' ok "　アドレス $dns_count 件　TTL $ttl 秒" ;;
-        TCP) event 'TCP確認応答を受信しました' ok "$send_label　$payload_bytes バイト" ;;
-      esac || return 1
+          value="送信 $sent・受信 $received・損失 $lost"
+          if (( ! received )); then
+            verdict=失敗
+            value="応答なし　$value"
+            (( ++communication_failed ))
+          fi ;;
+        NTP) value=$ntp_time ;;
+        DNS) value="アドレス ${dns_count}件・TTL ${ttl}秒" ;;
+        TCP) value="確認応答受信・送信番号${send_number}・${payload_bytes}バイト・切断済み" ;;
+      esac
+      detailed_event "$context_action" "$verdict" "$action" "$value" || return 1
+      if [[ $communication == NTP ]]; then detail 時計変更 なし || return 1; fi
+      if [[ $communication == PING ]] && (( lost )); then
+        if (( ! received )); then
+          detail 後続処理 '通信後の測定は行いません。定期測定の予定は変わりません。' || return 1
+        else
+          event 注意 "$action" "${lost}件の損失があります。" || return 1
+        fi
+      fi
       show_commands "${used_commands[@]}"
       return $?
     fi
   fi
-  event "${communication}の結果を確認できません。後続の走査・通信を停止しました。" error \
-    "${send_label}　マスク済みログ $output_dir/atctl/logs"
+  if (( rc[1] == 1 && rc[2] == 0 )) && matches_sequence "$response" && confirmed_failure "$response"; then
+    (( ++communication_failed ))
+    event 失敗 "$action" "通信手順がエラーで終了しました。$send_label"
+  else
+    (( ++communication_unverified ))
+    event 結果不明 "$action" "通信の成否を確認できません。$send_label"
+  fi
+  detail 後続処理 '後続の走査・通信を停止しました。'
   # A transcript can contain a command even if its USB write failed.
   if (( $#used_commands )); then
-    event "記録上のコマンド（完了未確認）　${(j:　:)used_commands}" warn
+    detail '記録上のコマンド（完了未確認）' "${(j:　:)used_commands}"
   fi
+  detail マスク済みログ "$output_dir/atctl/logs"
+  detail 対処 '通信の記録を確認してから再開してください。'
   return 1
 }
 
 communication_summary() {
-  integer failures=$(( communication_runs - communication_success ))
-  local kind=info
-  (( failures )) && kind=warn
-  event "${communication}通信　実行 $communication_runs 回　成功 $communication_success 回　" info "失敗 $failures 回" "$kind" || return 1
+  local method
+  printf -v method '%-8s' "$communication"
+  section '通信結果（回）' &&
+    result_row '通信方式' "$method" 実行 "$communication_runs" info 成功 "$communication_success" ok \
+      失敗 "$communication_failed" error 結果不明 "$communication_unverified" error || return 1
   if [[ $communication == PING ]]; then
-    local loss_kind=info
-    (( ping_lost )) && loss_kind=warn
-    event "PING集計（確認済み $ping_verified 回）　送信 $ping_sent　受信 $ping_received　" info "損失 $ping_lost" "$loss_kind"
+    detail "PING集計（確認済み ${ping_verified}回）" "送信 $ping_sent・受信 $ping_received・損失 $ping_lost"
   fi
 }
 
 # Absolute deadlines are independent of the scan interval. The scan wins a
 # tie. Coalesce elapsed slots and never launch a new request at the end.
 communicate_before() {
-  integer boundary=$1 upcoming=$2 now until_next
+  integer boundary=$1 upcoming=$2 now until_next previous_success
+  local send_finished
   while (( next_communication && next_communication < boundary )); do
     now=$EPOCHSECONDS
     (( now < boundary )) || return 0
@@ -242,7 +280,12 @@ communicate_before() {
       wait_for_slot "$next_communication" "$upcoming" "${communication}まで" || return 1
       continue
     fi
+    previous_success=$communication_success
     send_communication "$next_communication" "$window_end" || return 1
+    # A verified all-lost PING or a skipped send also returns zero.
+    if (( scan_after_send && communication_success > previous_success )); then
+      scan_after_success "$send_finished" "$upcoming" || return 1
+    fi
     now=$EPOCHSECONDS
     until_next=$(( communication_interval - (now - start) % communication_interval ))
     if (( until_next >= window_end - now )); then next_communication=0

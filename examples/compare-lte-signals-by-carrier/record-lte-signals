@@ -2,7 +2,7 @@
 mode=signals
 program=${0:t}
 tool_dir=${0:A:h}
-schedule_help=' [--interval-seconds 秒 --duration-seconds 秒 [--stop-after-empty 回数] [--ping-interval-seconds 秒 | --ntp-interval-seconds 秒 | --dns-interval-seconds 秒 | --tcp-interval-seconds 秒]]'
+schedule_help=' [--interval-seconds 秒 --duration-seconds 秒 [--stop-after-empty 回数] [--ping-interval-seconds 秒 | --ntp-interval-seconds 秒 | --dns-interval-seconds 秒 | --tcp-interval-seconds 秒] [--scan-after-send]]'
 source "$tool_dir/lib/collection.zsh" || exit 1
 
 measurement_state() {
@@ -52,53 +52,195 @@ report_empty_stop() {
   local -a args=("$script" --output-dir "$output_dir" --bus "$bus" --address "$address"
     --interface "$at_interface" --bulk-in "$bulk_in" --bulk-out "$bulk_out")
   [[ $progress == plain ]] && args+=(--progress plain)
-  event "連続欠測が停止条件の${empty_count}回に達したため、測定を終了しました。" no_cells
-  terminal_message line '自動再起動は行いません。必要な場合だけ次のコマンドを使ってください。' info '通信が一時的に切れます。' warn
-  print -ru2 -- "${(q)args[@]}"
+  detail 自動再起動 '実施なし' &&
+    event 注意 手動再起動 '必要な場合だけ実行してください。通信が一時的に切断されます。' &&
+    detail 実行例 "${(j: :)${(q)args[@]}}"
 }
+scan_row() {
+  result_row "$1" "$2" 成功 "$3" ok 欠測 "$4" warn 失敗 "$5" error 未実行 "$6" warn 結果不明 "$7" error
+}
+
+series_conditions() {
+  interval_label "$interval"
+  detail 測定間隔 "$REPLY" || return 1
+  interval_label "$duration"
+  detail 測定期間 "$REPLY" && detail 定期測定予定 "${slots}回" || return 1
+  if [[ $1 == plan ]]; then
+    local_clock "$window_end" && detail 終了予定 "$REPLY" &&
+      detail 停止条件 "OKのみの応答が連続${stop_after_empty}回" || return 1
+  fi
+  if [[ -n $communication ]]; then
+    detail 通信方式 "$communication" || return 1
+    interval_label "$communication_interval"
+    detail 通信間隔 "$REPLY" || return 1
+    if (( scan_after_send )); then detail 通信後の測定 有効 || return 1; fi
+  fi
+}
+
 summary() {
   [[ -n $interval ]] || return 0
-  local remaining=$(( slots - success - empty - failures - unverified - skipped ))
-  local title count kind
-  local -a parts=("集計　予定 $slots 回" info)
-  for title count kind in 成功 "$success" ok 欠測 "$empty" no_cells 失敗 "$failures" error 結果不明 "$unverified" error \
-                          未実行 "$skipped" warn 停止後の残り "$remaining" warn; do
-    (( count > 0 )) || kind=info
-    parts+=("　$title $count 回" "$kind")
+  local key
+  local -a regular=() extra=() totals=()
+  integer scheduled_count additional_count remaining=$slots
+  for key in success empty failures skipped unverified; do
+    scheduled_count=${counts[regular.$key]:-0}
+    additional_count=${counts[extra.$key]:-0}
+    regular+=("$scheduled_count")
+    extra+=("$additional_count")
+    totals+=("$(( scheduled_count + additional_count ))")
+    (( remaining -= scheduled_count ))
   done
-  event "${parts[@]}" || return 1
+
+  case $outcome in
+    complete) event 完了 定期測定 ;;
+    incomplete) event 注意 定期測定 '測定期間が終了しました。測定結果を確認してください。' ;;
+    stopped)
+      if (( empty_stop )); then
+        event 停止 定期測定 &&
+          detail 理由 "連続欠測が停止条件の${empty_count}回に到達"
+      else
+        event 停止 定期測定 '後続の走査・通信は行いません。' error
+      fi ;;
+  esac || return 1
+  section 測定条件 &&
+    detail 測定開始 "${series_started:-未確認}" &&
+    detail 測定終了 "${series_finished:-未確認}" &&
+    series_conditions result &&
+    section '電波測定結果（回）' || return 1
+  if (( scan_after_send )); then
+    scan_row '測定のタイミング' '予定時刻ごと    ' "${regular[@]}" &&
+      scan_row '' '通信成功ごと    ' "${extra[@]}" &&
+      scan_row '' '合計            ' "${totals[@]}" || return 1
+  else
+    scan_row '' '' "${regular[@]}" || return 1
+  fi
+  if (( remaining > 0 )); then event 注意 残りの定期測定 "停止時点で${remaining}回" || return 1; fi
   if [[ -n $communication ]]; then communication_summary || return 1; fi
-  event "記録先 $output_dir"
+  detail 記録先 "$output_dir" || return 1
+  if (( empty_stop )); then report_empty_stop; fi
 }
 skip_slot() {
-  (( ++skipped ))
-  event '未実行' warn " $scheduled　$2" && publish lte-gap "$1" ||
+  (( ++counts[$group.skipped] ))
+  event 未実行 電波測定 "${phase:+$phase　}$scheduled" && detail 理由 "$2" && publish lte-gap "$1" ||
     { problem "未実行の記録を保存できません。記録先の空き容量と権限を確認してください。"; return 1; }
 }
+
+# Use the communication completion time without consuming a regular slot.
+scan_after_success() {
+  local group=extra scheduled
+  local phase="${communication}通信後（${communication_runs}回目）"
+  timestamp "$1" || return 1
+  scheduled=$REPLY
+  if (( EPOCHSECONDS >= window_end )); then
+    skip_slot late '測定期間が終了したため、追加走査は行いません。'
+    return $?
+  fi
+  run_scan "$phase" "$2"
+}
+
+run_scan() {
+  local phase=$1 details reason measure_state action=電波測定 scan=${commands_by_name[band-scan-quectel]}
+  integer more_scans=$2 since cells=0 plmns=0 rssi_cells=0
+  if [[ $group == extra ]] || (( slot > 1 )); then
+    event 実行中 測定条件の再確認 "$phase" || return 1
+    if ! check_next_scan; then
+      skip_slot conditions '4Gセルの走査は実行していません。測定を停止しました。'
+      return 1
+    fi
+  fi
+  if [[ $group == extra ]] && (( EPOCHSECONDS >= window_end )); then
+    skip_slot late '測定期間が終了したため、追加走査は行いません。'
+    return $?
+  fi
+  since=$EPOCHSECONDS
+  # Only QOPS contributes to the measurement time span. Checks and
+  # communication also update the shared command timestamps.
+  local started='' finished=''
+  integer scan_rc=0
+  invoke band-scan-quectel 600 "$action" "$phase" || scan_rc=$?
+  if [[ -n $started ]]; then
+    [[ -n $series_started ]] || series_started="${started[1,10]} ${started[12,19]}"
+    series_finished=${finished:+${finished[1,10]} ${finished[12,19]}}
+  fi
+  if (( scan_rc )); then
+    (( ++counts[$group.unverified] ))
+    publish lte-gap unverified || problem '結果不明の記録を保存できません。'
+    detail 後続処理 '後続の走査・通信を停止しました。'
+    return 1
+  fi
+  if scan_has_communication; then
+    (( ++counts[$group.unverified] ))
+    publish lte-gap unverified || problem '結果不明の記録を保存できません。'
+    preset_error band-scan-quectel '通信の応答が混在したため、測定JSONの保存と後続の走査・通信を中止しました。'
+    return 1
+  fi
+  measurement_state
+  if [[ $measure_state == unverified ]]; then
+    (( ++counts[$group.unverified] ))
+    publish lte-gap unverified || problem '結果不明の記録を保存できません。'
+    preset_error band-scan-quectel '走査の応答行を照合できません。後続の走査・通信を停止しました。'
+    return 1
+  fi
+  if ! publish lte-scan "$measure_state"; then
+    (( ++counts[$group.failures] )); issue 測定JSONの保存 '保存できません。' '空き容量と記録先の権限を確認してください。'; return 1
+  fi
+  if [[ -n $interval ]]; then details="保存先 $saved_file"; else details=''; fi
+  case $measure_state in
+    ok)
+      (( ++counts[$group.success] )); empty_count=0
+      local values="PLMN ${plmns}件・4Gセル ${cells}行・RSSI $rssi_cells/${cells}行"
+      integer elapsed=$(( EPOCHSECONDS - since ))
+      if [[ -n $interval ]]; then values+="　走査から保存まで ${elapsed}秒"; fi
+      detailed_event "$details" 成功 "$action" "$values" || return 1
+      if (( rssi_cells < cells )); then
+        event 注意 RSSI "RSSIがないセル $(( cells - rssi_cells )) 行も、RSRP・RSRQを保存しました。" || return 1
+      fi
+      if [[ -z $interval ]]; then completed_file 単発測定 "$elapsed" 走査 || return 1; fi ;;
+    no_cells)
+      (( ++counts[$group.empty] ))
+      event 欠測 "$action" "$scan" || return 1
+      if (( $#reply_lines == 1 )); then detail 応答 'OKのみ' || return 1; fi
+      detail 測定値 '4Gセル 0行' &&
+        detail 保存先 "$saved_file" || return 1
+      if [[ -n $interval && $#reply_lines == 1 ]]; then
+        (( ++empty_count ))
+        if [[ $empty_count == "$stop_after_empty" ]]; then empty_stop=1; return 1; fi
+        if (( more_scans )); then event 注意 測定継続 "連続欠測 $empty_count/$stop_after_empty 回" || return 1; fi
+      else
+        empty_count=0
+      fi ;;
+    *)
+      (( ++counts[$group.failures] ))
+      if [[ $measure_state == timeout ]]; then reason='測定がタイムアウトしました'
+      else reason='測定に失敗しました'; fi
+      event 失敗 "$action" "$scan"
+      detail 状況 "$reason"
+      detail 後続処理 '後続の走査・通信を停止しました。'
+      detail 保存先 "$saved_file"
+      detail マスク済みログ "$output_dir/atctl/logs"
+      detail 対処 'モデムの処理終了とログを確認してください。'
+      return 1 ;;
+  esac
+}
+
 collect() {
-  integer start=$EPOCHSECONDS slot=0 due slots=1 next_communication=0 since
-  integer communication_runs=0 communication_success=0
+  integer start=$EPOCHSECONDS slot=0 due slots=1 next_communication=0
+  integer communication_runs=0 communication_success=0 communication_failed=0 communication_unverified=0
+  integer empty_count=0 empty_stop=0
+  local outcome=stopped series_started='' series_finished=''
   integer window_end=$(( start + ${duration:-0} ))
-  integer empty_count=0 success=0 empty=0 failures=0 unverified=0 skipped=0 cells=0 plmns=0 rssi_cells=0
-  local busy_until=0 measure_state phase details reason spacing
-  local scan=${commands_by_name[band-scan-quectel]}
+  local busy_until=0 group=regular phase=''
+  local -A counts=()
   if [[ -n $interval ]]; then slots=$(( duration / interval + 1 )); fi
   if [[ -n $communication_interval ]] && (( communication_interval < duration )); then next_communication=$(( start + communication_interval )); fi
   if [[ -n $interval ]]; then
-    interval_label "$interval"
-    spacing=$REPLY
-    local_clock "$window_end" || return 1
-    event "測定予定 $slots 回　${spacing}間隔　終了予定 $REPLY" &&
-      event "OKだけの欠測が${stop_after_empty}回続くと停止します。" || return 1
+    event 情報 測定予定 && series_conditions plan || return 1
   fi
   if [[ -n $communication_interval ]]; then
     if (( next_communication )); then
-      interval_label "$communication_interval"
-      spacing=$REPLY
-      local_clock "$next_communication" || return 1
-      event "定期${communication}通信　${spacing}間隔　初回予定 $REPLY　$destination_label" || return 1
+      local_clock "$next_communication" && detail 初回通信予定 "$REPLY　$destination_label" || return 1
     else
-      event "期間内に${communication}の送信予定はありません。" warn || return 1
+      event 注意 "${communication}通信" '期間内に送信予定はありません。' || return 1
     fi
   fi
   {
@@ -107,6 +249,7 @@ collect() {
       timestamp "$due" || return 1
       scheduled=$REPLY
       (( ++slot ))
+      phase=${interval:+"定期 $slot/$slots"}
       if (( due < busy_until )); then
         skip_slot overlap '前の測定処理が続いていました。' || return 1
         continue
@@ -117,80 +260,26 @@ collect() {
         skip_slot late '予定の時刻を過ぎました。' || return 1
         continue
       fi
-      if (( slot > 1 )); then
-        event "測定 $slot/$slots　機器・走査範囲・無線方式・待受状態を再確認します。" || return 1
-        if ! check_next_scan; then
-          skip_slot conditions '4Gセルの走査は実行していません。測定を停止しました。'
-          return 1
-        fi
-      fi
-      phase=${interval:+測定 $slot/$slots　}
       if (( next_communication && next_communication == due )); then
-        event "測定と${communication}が同時刻です。測定を先に行います。" || return 1
+        event 情報 実行順 "測定と${communication}が同時刻です。測定を先に行います。" || return 1
       fi
-      since=$EPOCHSECONDS
-      if ! invoke band-scan-quectel 600 "${phase}4Gセルを走査します"; then
-        (( ++unverified ))
-        publish lte-gap unverified || problem '結果不明の記録を保存できません。'
-        event "${phase}結果不明（$scan）。後続の走査・通信を停止しました。" error
-        return 1
-      fi
-      if scan_has_communication; then
-        (( ++unverified ))
-        publish lte-gap unverified || problem '結果不明の記録を保存できません。'
-        preset_error band-scan-quectel "${phase}結果不明" '通信の応答が混在したため、測定JSONの保存と後続の走査・通信を中止しました。'
-        return 1
-      fi
-      measurement_state
-      if [[ $measure_state == unverified ]]; then
-        (( ++unverified ))
-        publish lte-gap unverified || problem '結果不明の記録を保存できません。'
-        preset_error band-scan-quectel "${phase}結果不明" '走査の応答行を照合できません。後続の走査・通信を停止しました。'
-        return 1
-      fi
-      if ! publish lte-scan "$measure_state"; then
-        (( ++failures )); event '測定JSONを保存できません。空き容量と記録先の権限を確認してください。' error; return 1
-      fi
-      if [[ -n $interval ]]; then details="保存先 $saved_file"; else details=''; fi
-      case $measure_state in
-        ok)
-          (( ++success )); empty_count=0
-          detailed_event "$details" '電波測定成功' ok "　PLMN $plmns 件　4Gセル $cells 行　RSSI $rssi_cells/$cells 行　走査から保存まで $(( EPOCHSECONDS - since )) 秒" || return 1
-          if (( rssi_cells < cells )); then
-            event "RSSIがないセル $(( cells - rssi_cells )) 行も、RSRP・RSRQを保存しました。" warn || return 1
-          fi
-          if [[ -z $interval ]]; then event "保存先 $saved_file" || return 1; fi ;;
-        no_cells)
-          (( ++empty ))
-          reason='4Gセルの測定値がありません。'
-          (( $#reply_lines == 1 )) && reason='OKだけが返り、4Gセルの測定値を取得できませんでした。'
-          event "${phase}欠測（$scan）" no_cells "　$reason" &&
-            event "欠測を記録しました。保存先 $saved_file" || return 1
-          if [[ -n $interval && $#reply_lines == 1 ]]; then
-            (( ++empty_count ))
-            if [[ $empty_count == "$stop_after_empty" ]]; then report_empty_stop; return 1; fi
-            if (( slot < slots )); then event "測定を継続します。連続欠測 $empty_count/$stop_after_empty 回" warn || return 1; fi
-          else
-            empty_count=0
-          fi ;;
-        *)
-          (( ++failures ))
-          if [[ $measure_state == timeout ]]; then reason='測定がタイムアウトしました'
-          else reason='測定に失敗しました'; fi
-          event "${phase}$reason（$scan）。" error "保存先 $saved_file"
-          event "後続の走査・通信を停止しました。モデムの処理終了とログを確認してください。マスク済みログ $output_dir/atctl/logs"
-          return 1 ;;
-      esac
+      run_scan "$phase" "$(( slots - slot ))" || return 1
       busy_until=$EPOCHREALTIME
     done
     if (( next_communication )); then communicate_before "$window_end" 0 || return 1; fi
-    (( empty + failures + unverified + skipped == 0 ))
+    if (( ${counts[regular.success]:-0} == slots &&
+          (! scan_after_send || ${counts[extra.success]:-0} == communication_success) )); then
+      outcome=complete
+    else
+      outcome=incomplete
+    fi
+    [[ $outcome == complete ]]
   } always {
     summary
   }
 }
 arguments "$@" || { usage >&2; exit 2; }
 if [[ -n $communication ]]; then source "$tool_dir/lib/periodic-communication.zsh" || exit 1; fi
-start_session && identify_modem && init_site || exit 1
-prepare_lte || { event '4Gセルの走査は実行していません。測定を開始せずに終了しました。' error; exit 1; }
+begin_operation || exit 1
+prepare_lte || { event 未実行 電波測定 '測定準備で停止しました。'; exit 1; }
 collect

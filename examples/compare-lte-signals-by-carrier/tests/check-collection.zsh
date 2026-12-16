@@ -101,15 +101,21 @@ if [[ ${0:t} == atctl ]]; then
       };
       const [command, ...lines] = replies[operation.name];
       if (process.env.scenario === "incomplete") lines.pop();
+      const lost = process.env.scenario === "ping-lost";
+      if (lost) lines[0] = "+QPING: 0,4,0,4,0,0,0";
       const activate = process.env.scenario === "activate";
+      const failedRequest = process.env.scenario === "ntp-error";
       const transcript = ["Command:", "> AT+QIACT?", "", "Modem response:", "OK", "",
         ...(activate ? ["Command:", "> AT+QIACT=1", "", "Modem response:", "OK", ""] : []),
         "Analysis:", "AT+QIACT=1 was " + (activate ? "" : "not ") + "sent.", "",
-        "Command:", "> " + command, "", "Modem response:", "OK", ...lines,
+        "Command:", "> " + command, "", "Modem response:", ...(failedRequest ? ["ERROR"] : ["OK", ...lines]),
         "+QIURC: \"pdpdeact\",1", "", "Analysis:", "> AT+QICLOSE=0", "",
         "Notes:", "> AT+QIACT=9"].join("\n");
+      const failed = lost || failedRequest;
+      const status = failed ? "error" : "ok";
       console.log(JSON.stringify({operation, masked:process.env.scenario !== "unmasked",
-        status:"ok", steps:[{status:"ok"},{status:"ok"}], transcript}));
+        status, steps:[{status:"ok"},{status}], transcript}));
+      if (failed) process.exitCode = 1;
     ' "$out/$name.show" "${@:6}"
     exit 0
   fi
@@ -117,6 +123,7 @@ if [[ ${0:t} == atctl ]]; then
   # Reuse the public synthetic responses for both the shell and viewer.
   case $name in
     band-scan-quectel|available-operators)
+      if [[ $scenario == tty-slow* ]]; then sleep 2; fi
       sample=lte-scan-01
       if [[ $name == available-operators ]]; then
         sample=operator-scan-01
@@ -134,6 +141,7 @@ if [[ ${0:t} == atctl ]]; then
           atctl.status = "error";
           atctl.lines = ["AT+QOPS", "ERROR"];
         } else if (scenario === "empty" || scenario === "tty-color-empty" ||
+                   (scenario === "after-empty" && process.argv[1].endsWith("-02.json")) ||
                    (scenario === "recover" && process.argv[1].endsWith("-01.json"))) {
           atctl.lines = ["AT+QOPS", "OK"];
         }
@@ -142,6 +150,8 @@ if [[ ${0:t} == atctl ]]; then
         atctl.response = atctl.lines.join("\r\n") + "\r\n";
         if (scenario === "lines") atctl.lines.splice(2, 0, process.env.traffic);
         if (scenario === "response") atctl.response += process.env.traffic + "\r\n";
+        if (scenario === "after-mixed" && process.argv[1].endsWith("-02.json"))
+          atctl.response += "+QISEND: 19,19,0\r\n";
         console.log(JSON.stringify(atctl));
       ' "$here/sample-data/$sample.json"
       exit 0 ;;
@@ -152,7 +162,9 @@ if [[ ${0:t} == atctl ]]; then
       if [[ $scenario == recheck && -f $out/scanned ]]; then body='+QCFG: "nwscanmode",3'; fi ;;
     serving-cell-quectel)
       body='+QENG: "servingcell","NOCONN","LTE"'
-      if [[ $scenario == busy ]]; then body='+QENG: "servingcell","CONNECT","LTE"'; fi ;;
+      if [[ $scenario == busy || ( $scenario == after-busy && -f $out/tcp-sends ) ]]; then
+        body='+QENG: "servingcell","CONNECT","LTE"'
+      fi ;;
     sim-pin-status)
       body='+CPIN: READY'
       if [[ $scenario == locked ]]; then body='+CPIN: SIM PIN'; fi ;;
@@ -169,11 +181,13 @@ if [[ ${0:t} == atctl ]]; then
       body='' ;;
     restart-modem)
       [[ " $* " == *' --yes '* ]] || fail 'restart approval'
-      touch "$out/disconnect"; body='' ;;
+      touch "$out/disconnect"; body=''
+      if [[ $scenario == uncertain-extra ]]; then body='+UNEXPECTED: 1'; fi ;;
     *) fail "unexpected preset $name" ;;
   esac
   cmd=$(plutil -extract operation.command raw -o - "$out/$name.show")
   end=OK
+  if [[ $name == restart-modem && $scenario == uncertain ]]; then end=''; fi
   if [[ $scenario == rssi-error && $name == band-scan-rssi-on-quectel ]]; then end=ERROR; fi
   # The mock's commands and replies are fixed single-line ASCII strings.
   printf '{"operation":{"command":"%s"},"status":"ok","lines":["%s","%s","%s"]}\n' \
@@ -200,17 +214,23 @@ run_case() {
   shift 3
   (( ++cases ))
   out="$TEST_DIR/case $cases"
+  if [[ $scenario == output-file ]]; then : > "$out"; fi
   local -a args=("$here/$app" --output-dir "$out" --progress plain "$@")
   local rc=0
-  if [[ $scenario == tty-* ]]; then
+  if [[ $scenario == missing-atctl ]]; then
+    # The scripts use /bin/zsh. Hide both the fake and any installed CLI.
+    PATH="$TEST_DIR" "${args[@]}" </dev/null > "$TEST_DIR/console" 2>&1 || rc=$?
+  elif [[ $scenario == tty-* ]]; then
     args=("$here/$app" --output-dir "$out" "$@")
     zpty progress 'export TERM=xterm-256color; stty cols 42; if [[ $scenario == tty-color* ]]; then unset NO_COLOR; fi; "${args[@]}" || rc=$?; print -r -- "$rc" > "$TEST_DIR/exit-$cases"'
+    if [[ $app == restart-modem ]]; then zpty -wn progress $'y\n'; fi
     zpty -r progress > "$TEST_DIR/console"
     zpty -d progress
     rc=$(<"$TEST_DIR/exit-$cases")
-  elif [[ $scenario == accept || $scenario == cancel ]]; then
+  elif [[ $scenario == accept || $scenario == cancel || $scenario == uncertain* || $scenario == retry-input ]]; then
     local answer=''
-    [[ $scenario != accept ]] || answer=yes
+    [[ $scenario == cancel ]] || answer=yes
+    if [[ $scenario == retry-input ]]; then answer=$'x\ny'; fi
     # Keep a terminal open through the confirmation, including an empty Return.
     zpty restart '"${args[@]}" || rc=$?; print -r -- "$rc" > "$TEST_DIR/exit-$cases"'
     zpty -wn restart "$answer"$'\n'
@@ -223,6 +243,19 @@ run_case() {
   if (( rc != expected )); then
     cat "$TEST_DIR/console" >&2
     fail "$app $scenario exit $rc, expected $expected"
+  fi
+  if (( expected == 0 )); then
+    local task
+    case $app in
+      record-lte-signals)
+        if [[ " $* " == *' --interval-seconds '* ]]; then task=定期測定; else task=単発測定; fi ;;
+      record-operator-list) task=事業者一覧の取得 ;;
+      restart-modem) task=モデムの再起動 ;;
+    esac
+    expect_order "[準備中] $task" '[確認済み] 対象機器' '[情報] 記録先' \
+      '[実行中] モデム応答の確認' '[実行中] 機種の確認' '[確認済み] モデム' '[完了]'
+    grep -Eq '^[0-9]{2}:[0-9]{2}:[0-9]{2}  (.*m)?\[準備中\]' "$TEST_DIR/console" ||
+      fail "$scenario missing timestamp or preparation state"
   fi
   records=("$out"/*/*.json(N))
   executed=()
@@ -237,8 +270,12 @@ run_case() {
       fail 'identifier, payload or transcript leaked into progress'
     fi
   fi
+  local file pattern='^(lte-scan|lte-gap|operator-scan)-[0-9]{8}-[0-9]{6}-[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$'
+  for file in "${records[@]}"; do
+    [[ ${file:t} =~ $pattern ]] || fail "$scenario unexpected name ${file:t}"
+  done
   if (( $#records )); then
-    if grep -Ei 'QPING|QNTP|QIDNSGIP|dnsgip|QIACT|dns/cache|QI(OPEN|SEND|RD|CLOSE)|SEND (OK|FAIL)|recv|closed|atctl_lte_seq|u001b|使用コマンド|測定準備完了|走査します|電波測定成功' "${records[@]}"; then
+    if grep -Ei 'QPING|QNTP|QIDNSGIP|dnsgip|QIACT|dns/cache|QI(OPEN|SEND|RD|CLOSE)|SEND (OK|FAIL)|recv|closed|atctl_lte_seq|u001b|使用コマンド|測定準備|\[成功\]|\[実行中\]|\[待機中\]|\[完了\]|\[欠測\]' "${records[@]}"; then
       fail 'communication or terminal codes leaked into measurements'
     fi
     if grep -q $'\033' "$out/collection-events.log" "${records[@]}"; then fail 'terminal codes in files'; fi
@@ -255,12 +292,45 @@ expect_count() {
 expect_field() {
   [[ $(plutil -extract "$2" raw -o - "$records[$1]") == "$3" ]] || fail "$scenario $2 expected $3"
 }
+# Compare text independently of terminal padding, color and line wrapping.
+display_text() {
+  /usr/bin/awk '{
+    gsub(/\033\[[0-9;]*m/, "")
+    gsub(/\r|　/, " ")
+    gsub(/ +/, " ")
+    print
+  }' "$1"
+}
 expect_display() {
-  local needle file
+  local needle file content
   for file in "$TEST_DIR/console" "$out/collection-events.log"; do
+    content=$(display_text "$file")
     for needle in "$@"; do
-      grep -Fq -- "$needle" "$file" || { cat "$file" >&2; fail "$scenario missing $needle in ${file:t}"; }
+      [[ $content == *"$needle"* ]] || { cat "$file" >&2; fail "$scenario missing $needle in ${file:t}"; }
     done
+  done
+}
+expect_order() {
+  local needle file remainder
+  for file in "$TEST_DIR/console" "$out/collection-events.log"; do
+    remainder=$(display_text "$file")
+    for needle in "$@"; do
+      [[ $remainder == *"$needle"* ]] || { cat "$file" >&2; fail "$scenario missing or misordered $needle in ${file:t}"; }
+      remainder=${remainder#*"$needle"}
+    done
+  done
+}
+# Ignore column padding, but check the full row and its order on both surfaces.
+expect_row() {
+  local file row=$1
+  for file in "$TEST_DIR/console" "$out/collection-events.log"; do
+    /usr/bin/awk -v row="$row" '{
+      sub(/^[^ ]+  record-lte-signals  */, "")
+      sub(/^ +/, "")
+      gsub(/ +/, " ")
+      if ($0 == row) found=1
+    } END { exit !found }' "$file" ||
+      { cat "$file" >&2; fail "$scenario missing row $row in ${file:t}"; }
   done
 }
 reject_display() {
@@ -276,11 +346,12 @@ reject_display() {
 expect_preset_output() {
   local name command_text file remainder
   for file in "$TEST_DIR/console" "$out/collection-events.log"; do
-    remainder=$(<"$file")
+    remainder=$(display_text "$file")
     for name in "${executed[@]}"; do
       command_text=$(plutil -extract operation.command raw -o - "$out/$name.show")
-      [[ $remainder == *"（$command_text）"* ]] || fail "$scenario missing $command_text in ${file:t}"
-      remainder=${remainder#*"（$command_text）"}
+      [[ $remainder == *"$command_text"$'\n'* || $remainder == *"$command_text" ]] ||
+        fail "$scenario missing $command_text in ${file:t}"
+      remainder=${remainder#*"$command_text"}
     done
   done
 }
@@ -289,10 +360,21 @@ rss=band-scan-rssi-on-quectel
 tcp=soracom-unified-endpoint-tcp-send-check
 for app in "$scan" record-operator-list restart-modem; do
   help=$("$here/$app" --help)
-  for word in 'ATコマンド' 'collection-events.log' 'atctl/logs/' '--progress plain' 'NO_COLOR=1'; do
+  for word in '時刻  [状態]  操作  詳細' '[入力待ち]' '[待機中]' '[確認済み]' '[完了]' '[結果不明]' 'ATコマンド' 'collection-events.log' 'atctl/logs/' '--progress plain' 'NO_COLOR=1'; do
     [[ $help == *"$word"* ]] || fail "$app --help missing $word"
   done
+  run_case 2 "$app" invalid --scan-after-send
+  run_case 1 "$app" missing-atctl
+  output=$(display_text "$TEST_DIR/console")
+  [[ $output == *'[失敗] '*'atctl が見つかりません。'*'対処 '*'README-ja.md'*'「Macとモデムを準備する」'* &&
+     $output != *HTML* && ! -e $out ]] || fail "$app missing CLI guidance or premature output"
+  run_case 1 "$app" output-file
+  output=$(display_text "$TEST_DIR/console")
+  [[ $output == *"[失敗] 記録先の準備"*'対処 --output-dir '* ]] || fail "$app invalid recording directory"
+  [[ -f $out && ! -s $out ]] || fail "$app modified an existing file"
 done
+run_case 2 "$scan" invalid --interval-seconds 10 --duration-seconds 30 --scan-after-send
+run_case 2 "$scan" invalid --tcp-interval-seconds 10 --scan-after-send
 for method in ping ntp dns tcp; do
   run_case 2 "$scan" invalid --interval-seconds 5 --duration-seconds 10 --$method-interval-seconds 0
   run_case 2 "$scan" invalid --$method-interval-seconds 3
@@ -310,56 +392,72 @@ expect_count "$rss" 1
 expect_count band-scan-lte-quectel 0
 expect_field 1 result ok
 expect_preset_output
-expect_display '走査範囲は4G全バンドに設定済みです。変更はありません。' '4GセルのRSSI出力を有効にします（AT+QOPSCFG="displayrssi",1）。'
-reject_display 'AT+QOPSCFG="scancontrol",2' '次の測定' '測定予定' '次のTCP'
+expect_display '[確認済み] 走査範囲 4G全バンドに設定済みです。変更はありません。' '[実行中] RSSI出力の設定 AT+QOPSCFG="displayrssi",1'
+reject_display 'AT+QOPSCFG="scancontrol",2' '次の定期測定' '測定予定' '電波測定結果' '通信結果' '通信方式' '次のTCP'
 run_case 1 "$scan" mismatch
 (( ! $#executed )) || fail 'did not reject altered definition'
 run_case 1 "$scan" rssi-error
 expect_count band-scan-quectel 0
-expect_display 'RSSI出力を設定できません（AT+QOPSCFG="displayrssi",1）。' '測定を開始せずに終了しました' 'マスク済みログ'
-reject_display '測定準備完了' '4Gセルを走査します'
+expect_display '[失敗] RSSI出力の設定 AT+QOPSCFG="displayrssi",1' 'RSSI出力を設定できません' '[未実行] 電波測定' 'マスク済みログ'
+reject_display 'RSSI有効' 'PLMN'
 run_case 1 "$scan" busy
-expect_display '待受状態を確認できません（AT+QENG="servingcell"）。' '登録が安定してから再開してください'
+expect_display '[失敗] 待受状態の確認 AT+QENG="servingcell"' '待受状態を確認できません' '登録が安定してから再開してください'
 expect_count "$rss" 0
-reject_display 'displayrssi' '4Gセルを走査します'
+reject_display 'displayrssi' 'RSSI有効'
 run_case 0 "$scan" configure
 expect_count band-scan-lte-quectel 1
 expect_count "$rss" 1
 expect_count band-scan-quectel 1
 expect_field 1 atctl.operation.command AT+QOPS
 expect_preset_output
-expect_display '走査範囲を4G全バンドに設定します（AT+QOPSCFG="scancontrol",2）。' \
-  '走査範囲を再確認します' '電波測定成功' '保存先'
+expect_display '[実行中] 4G全バンドの設定 AT+QOPSCFG="scancontrol",2' \
+  '[実行中] 走査範囲の再確認' '[成功] 電波測定' '[完了] 単発測定' '所要時間' '保存先'
 reject_display '変更はありません' '使用コマンド'
 grep -q 'RSSI 4/4' "$out/collection-events.log"
 run_case 0 "$scan" legacy
 grep -q 'RSSI 3/4' "$out/collection-events.log"
 run_case 0 record-operator-list list
 expect_preset_output
-expect_display 'SIMの準備状態を確認します（AT+CPIN?）。' 'SIMの識別情報を確認します（AT+QCCID）。' \
-  '事業者一覧を照会します（AT+COPS=?）。' '事業者一覧の取得成功'
+expect_display '[実行中] SIM準備状態の確認 AT+CPIN?' '[実行中] SIM識別情報の確認 AT+QCCID' \
+  '[実行中] 事業者一覧の取得 AT+COPS=?' '[成功] 事業者一覧の取得' '[完了] 事業者一覧の取得' '所要時間' '保存先'
 expect_count "$rss" 0
 expect_count available-operators 1
 expect_field 1 atctl.operation.command 'AT+COPS=?'
-grep -q '通信方式別 2 行' "$out/collection-events.log"
+reject_display '電波測定結果' '通信結果' '次の定期測定'
+grep -q '通信方式別 2行' "$out/collection-events.log"
 run_case 1 record-operator-list locked
-expect_display 'SIMの準備完了を確認できません（AT+CPIN?）。' '事業者一覧の照会は実行していません'
+expect_display '[失敗] SIM準備状態の確認 AT+CPIN?' 'SIMの準備完了を確認できません' '[未実行] 事業者一覧の取得'
 reject_display 'AT+QCCID' 'AT+COPS=?'
 expect_count available-operators 0
 print 'PASS arguments, USB selection, definition checks, LTE setup, RSSI and operator list'
 
 run_case 1 restart-modem cancel
 expect_count restart-modem 0
-expect_display '再起動予定（AT+CFUN=1,1）' '再起動要求は未送信です'
-reject_display '再起動を要求します' '再起動要求の受付を確認しました'
+expect_display '[情報] 再起動要求 AT+CFUN=1,1' '[取消] 再起動手順' '再起動要求は未送信です'
+reject_display '再起動の承認' '再起動要求の受付' '[完了]'
 grep -Fq '[y/N]' "$TEST_DIR/console"
 run_case 0 restart-modem accept
 expect_count restart-modem 1
 expect_count band-scan-quectel 0
 expect_count "$rss" 0
-grep -q 'USBで再検出' "$out/collection-events.log"
-expect_display '再起動を要求します（AT+CFUN=1,1）。' '再起動要求の受付を確認しました' 'LTEの復帰は未確認'
-print 'PASS restart cancellation and confirmation with simulated USB disconnect/reconnect'
+expect_order '[情報] 再起動要求 AT+CFUN=1,1' '[注意] 再起動手順' '[入力待ち] 再起動しますか？ [y/N]' \
+  '[確認済み] 再起動の承認' '[実行中] 再起動要求 AT+CFUN=1,1' '[確認済み] 再起動要求の受付' \
+  '[待機中] USB切断' '[確認済み] USB切断' '[待機中] USB再検出' '[確認済み] USB再検出 Onyx候補' \
+  '[完了] 再起動手順' '未確認 LTEの復帰' '記録先' '[情報] 次の操作' '単発で確認する場合' 'record-lte-signals --output-dir' '--bus 8 --address 7'
+reject_display '電波測定結果' '通信結果' '次の定期測定'
+for scenario in uncertain uncertain-extra; do
+  run_case 1 restart-modem "$scenario"
+  expect_count restart-modem 1
+  expect_order '[結果不明] 再起動要求' '[待機中] USB切断' '[確認済み] USB再検出' '[停止] 再起動手順' '未確認 LTEの復帰' '再送せず'
+  reject_display '[完了]' '単発で確認する場合'
+done
+run_case 0 restart-modem retry-input
+expect_order '[入力待ち]' '[注意] 確認入力' '[入力待ち]' '[確認済み] 再起動の承認'
+expect_count restart-modem 1
+run_case 1 restart-modem noninteractive
+expect_count restart-modem 0
+expect_display '[取消] 再起動手順' 'ターミナルから直接実行'
+print 'PASS restart cancellation, unknown acceptance, confirmation and simulated USB disconnect/reconnect'
 
 for traffic in '+QPING: 0,4,4,0,1,3,2' '+QNTP: 0,"2026/01/15,09:00:00+36"' '+QIURC: "dnsgip",0,2,120' \
     '+QIOPEN: 0,0' 'SEND OK' '+QISEND: 19,19,0' '+QIRD: 42' '+QIURC: "recv",0' 'AT+QICLOSE=0' '{"atctl_lte_seq":1}'; do
@@ -368,8 +466,8 @@ for traffic in '+QPING: 0,4,4,0,1,3,2' '+QNTP: 0,"2026/01/15,09:00:00+36"' '+QIU
     run_case 1 "$scan" "$field"
     (( $#records == 1 )) || fail "unexpected files after mixed $field"
     expect_field 1 gap unverified
-    expect_display '結果不明（AT+QOPS）' '通信の応答が混在'
-    reject_display '電波測定成功'
+    expect_display '[結果不明] 電波測定 AT+QOPS' '通信の応答が混在'
+    reject_display '[成功]' '[完了]'
   done
 done
 run_case 1 "$scan" empty --interval-seconds 10 --duration-seconds 12 --ping-interval-seconds 8
@@ -377,15 +475,22 @@ expect_count band-scan-quectel 1
 expect_count restart-modem 0
 expect_count soracom-ping-check 0
 expect_field 1 result no_cells
-expect_display '欠測（AT+QOPS）' '欠測を記録しました' '停止条件の1回' '欠測 1 回'
-reject_display 'PINGを実行します'
+expect_display '[欠測] 電波測定 AT+QOPS' '応答 OKのみ' '保存先' '自動再起動 実施なし' '停止条件の1回' '[停止] 定期測定' '残りの定期測定 停止時点で1回'
+expect_display '通信間隔 8秒' 'restart-modem --output-dir' '--bus 8 --address 7'
+expect_row '0 1 0 0 0'
+expect_row 'PING 0 0 0 0'
+reject_display 'PING通信の応答'
+if grep -q '\[実行中\] PING通信' "$out/collection-events.log"; then fail 'PING after stop'; fi
 print 'PASS response isolation and stop on empty scan'
 
 run_case 1 "$scan" recover --interval-seconds 5 --duration-seconds 8 --stop-after-empty 2
 expect_count band-scan-quectel 2
 expect_field 1 result no_cells
 expect_field 2 result ok
-expect_display '測定を継続します' '使用コマンド　AT+QOPSCFG="scancontrol"　AT+QCFG="nwscanmode"　AT+QENG="servingcell"' '測定 2/2'
+expect_display '[注意] 測定継続' '使用コマンド AT+QOPSCFG="scancontrol" AT+QCFG="nwscanmode" AT+QENG="servingcell"' '定期 2/2' '測定期間が終了しました。'
+expect_row '成功 欠測 失敗 未実行 結果不明'
+expect_row '1 1 0 0 0'
+reject_display '通信結果' '通信方式' '通信後の測定' '通信成功ごと' '停止時点'
 [[ " $executed[*] " != *soracom-* ]] || fail 'unexpected communication'
 for method in ping ntp dns tcp; do
   seconds=8 name="soracom-$method-check" count=1
@@ -394,24 +499,29 @@ for method in ping ntp dns tcp; do
   expect_count band-scan-quectel 2
   expect_count "$rss" 1
   expect_count "$name" "$count"
+  reject_display '通信後（' '通信後の測定'
   expect_field 1 result ok
   expect_field 2 result ok
-  grep -q "${(U)method}通信　実行 $count 回　成功 $count 回" "$out/collection-events.log"
+  expect_display '[完了] 定期測定' '定期測定予定 2回' '測定条件' '測定開始' '測定終了' '電波測定結果（回）' '通信結果（回）' "次の${(U)method}通信"
+  expect_row '2 0 0 0 0'
+  expect_row '通信方式 実行 成功 失敗 結果不明'
+  expect_row "${(U)method} $count $count 0 0"
+  reject_display '通信成功ごと' '測定のタイミング' '停止時点'
   reject_display 'AT+QIACT=1' 'AT+QIACT=9'
   case $method in
-    ping) expect_display 'PINGを実行します' '使用コマンド　AT+QIACT?　AT+QPING' 'PING疎通成功' ;;
-    ntp)  expect_display 'NTPで時刻を取得します' '使用コマンド　AT+QIACT?　AT+QNTP' 'NTP取得成功' ;;
-    dns)  expect_display 'DNSキャッシュ設定を確認します（AT+QICFG="dns/cache"）。' '使用コマンド　AT+QIACT?　AT+QIDNSGIP' 'DNS名前解決成功' ;;
-    tcp)  expect_display 'TCP通信を開始します' '使用コマンド　AT+QIACT?　AT+QIOPEN　AT+QISEND　AT+QIRD　AT+QICLOSE' ;;
+    ping) expect_display '[実行中] PING通信 pong.soracom.io' '使用コマンド AT+QIACT? AT+QPING' '[成功] PING通信 送信 4・受信 4・損失 0' ;;
+    ntp)  expect_display '[実行中] NTP通信 100.127.0.123' '使用コマンド AT+QIACT? AT+QNTP' '[成功] NTP通信 2026/01/15,09:00:00+36' '時計変更 なし' ;;
+    dns)  expect_display '[実行中] DNSキャッシュ設定の確認 AT+QICFG="dns/cache"' '使用コマンド AT+QIACT? AT+QIDNSGIP' '[成功] DNS通信 アドレス 2件・TTL 120秒' ;;
+    tcp)  expect_display '[実行中] TCP通信 unified.soracom.io:23080' '使用コマンド AT+QIACT? AT+QIOPEN AT+QISEND AT+QIRD AT+QICLOSE' ;;
   esac
   if [[ $method != tcp ]]; then reject_display 'AT+QICLOSE'; fi
   if [[ $method == dns ]]; then
     expect_count dns-cache-quectel 1
-    grep -q 'アドレス 2 件' "$out/collection-events.log"
+    grep -q 'アドレス 2件' "$out/collection-events.log"
   elif [[ $method == tcp ]]; then
     [[ $(<"$out/tcp-sends") == $'{"atctl_lte_seq":1}\n{"atctl_lte_seq":2}' ]] || fail 'TCP sequence numbers'
     [[ "${(j: :)executed}" == *"band-scan-quectel $tcp "*"band-scan-quectel $tcp" ]] || fail 'scan must win the TCP tie'
-    grep -q 'TCP確認応答を受信しました　送信番号 2　19 バイト' "$out/collection-events.log"
+    grep -q '確認応答受信・送信番号2・19バイト・切断済み' "$out/collection-events.log"
     grep -q '次のTCP' "$out/collection-events.log"
   else
     [[ ! -e $out/tcp-sends ]] || fail 'unexpected TCP send'
@@ -422,27 +532,29 @@ for method in ping ntp dns tcp; do
     { cat "$TEST_DIR/console" >&2; fail "operator list after $method"; }
   "$TEST_NODE" "$here/tests/check-viewer.mjs" "${records[@]}" "$out"/*/operator-scan-*.json
 done
-run_case 0 "$scan" tcp-end --interval-seconds 10 --duration-seconds 5 --tcp-interval-seconds 5
+run_case 0 "$scan" tcp-end --interval-seconds 10 --duration-seconds 5 --tcp-interval-seconds 5 --scan-after-send
 expect_count band-scan-quectel 1
 expect_count "$tcp" 0
-grep -q '期間内にTCPの送信予定はありません' "$out/collection-events.log"
+grep -q '期間内に送信予定はありません' "$out/collection-events.log"
 for scenario in tcp-unacked tcp-close tcp-misplaced; do
-  run_case 1 "$scan" "$scenario" --interval-seconds 10 --duration-seconds 14 --tcp-interval-seconds 5
+  run_case 1 "$scan" "$scenario" --interval-seconds 10 --duration-seconds 14 --tcp-interval-seconds 5 --scan-after-send
   expect_count band-scan-quectel 1
   expect_count "$tcp" 1
   [[ $(<"$out/tcp-sends") == '{"atctl_lte_seq":1}' ]] || fail 'TCP counter did not restart at 1'
-  grep -q 'TCP通信　実行 1 回　成功 0 回　失敗 1 回' "$out/collection-events.log"
+  expect_row 'TCP 1 0 0 1'
+  expect_row '通信成功ごと 0 0 0 0 0'
+  expect_row '合計 1 0 0 0 0'
   grep -q '後続の走査・通信を停止' "$out/collection-events.log"
   expect_display '記録上のコマンド（完了未確認）' 'AT+QISEND'
-  reject_display 'TCP確認応答を受信しました' '使用コマンド　AT+QIACT?'
+  reject_display '確認応答受信' '使用コマンド'
 done
 print 'PASS TCP numbering, end time, incomplete ACK, misplaced SEND OK and failed close'
-run_case 1 "$scan" incomplete --interval-seconds 10 --duration-seconds 14 --dns-interval-seconds 8
+run_case 1 "$scan" incomplete --interval-seconds 10 --duration-seconds 14 --dns-interval-seconds 8 --scan-after-send
 expect_count band-scan-quectel 1
 grep -q '後続の走査・通信を停止' "$out/collection-events.log"
 expect_display '記録上のコマンド（完了未確認）' 'AT+QIDNSGIP'
 run_case 0 "$scan" activate --interval-seconds 10 --duration-seconds 6 --ntp-interval-seconds 4
-expect_display '使用コマンド　AT+QIACT?　AT+QIACT=1　AT+QNTP'
+expect_display '使用コマンド AT+QIACT? AT+QIACT=1 AT+QNTP'
 reject_display 'AT+QIACT=9' 'AT+QICLOSE'
 run_case 1 "$scan" recheck --interval-seconds 4 --duration-seconds 5
 expect_count serving-cell-quectel 1
@@ -452,34 +564,164 @@ scans=("$out"/*/lte-scan-*.json(N))
 (( $#gaps == 1 && $#scans == 1 )) || fail 'expected one scan and one skipped slot'
 [[ $(plutil -extract gap raw -o - "$gaps[1]") == conditions ]] || fail 'wrong skipped slot'
 [[ $(plutil -extract result raw -o - "$scans[1]") == ok ]] || fail 'first scan failed'
-expect_display '使用コマンド　AT+QOPSCFG="scancontrol"　AT+QCFG="nwscanmode"' '未実行 1 回' '4Gセルの走査は実行していません'
-reject_display '使用コマンド　AT+QOPSCFG="scancontrol"　AT+QCFG="nwscanmode"　AT+QENG' '測定 2/2　4Gセルを走査します'
+expect_display '使用コマンド AT+QOPSCFG="scancontrol" AT+QCFG="nwscanmode"' '4Gセルの走査は実行していません'
+expect_row '1 0 0 1 0'
+reject_display '使用コマンド　AT+QOPSCFG="scancontrol"　AT+QCFG="nwscanmode"　AT+QENG' '定期 2/2　AT+QOPS'
 run_case 1 "$scan" scan-error --interval-seconds 60 --duration-seconds 120
 expect_field 1 result error
-expect_display '1分間隔' '測定に失敗しました（AT+QOPS）' '失敗 1 回' '結果不明 0 回'
+expect_display '測定間隔 1分' '[失敗] 電波測定 AT+QOPS' '測定に失敗しました' '残りの定期測定 停止時点で2回'
+expect_row '0 0 1 0 0'
 run_case 1 "$scan" scan-timeout
 expect_field 1 result timeout
-expect_display '測定がタイムアウトしました（AT+QOPS）'
+expect_display '[失敗] 電波測定 AT+QOPS' '測定がタイムアウトしました'
 export traffic='SEND OK'
 run_case 1 "$scan" response --interval-seconds 30 --duration-seconds 60
-expect_display '結果不明 1 回' '失敗 0 回' '停止後の残り 2 回'
-run_case 1 "$scan" unmasked --interval-seconds 10 --duration-seconds 6 --ntp-interval-seconds 4
-expect_display 'NTPの結果を確認できません'
-reject_display 'AT+QIACT' 'AT+QNTP' 'NTP取得成功'
+expect_row '0 0 0 0 1'
+expect_display '残りの定期測定 停止時点で2回'
+run_case 1 "$scan" unmasked --interval-seconds 10 --duration-seconds 6 --ntp-interval-seconds 4 --scan-after-send
+expect_count band-scan-quectel 1
+expect_display '[結果不明] NTP通信' '通信の成否を確認できません'
+reject_display 'AT+QIACT' 'AT+QNTP' '時計変更'
+expect_row 'NTP 1 0 0 1'
+run_case 1 "$scan" ntp-error --interval-seconds 8 --duration-seconds 6 --ntp-interval-seconds 4 --scan-after-send
+expect_count band-scan-quectel 1
+expect_order '[失敗] NTP通信' '[停止] 定期測定'
+expect_row 'NTP 1 0 1 0'
+for app in record-operator-list restart-modem; do
+  run_case 0 "$app" tty-color
+  grep -Fq $'\033[32m[完了]' "$TEST_DIR/console" || fail "TTY color $app"
+  if [[ $app == restart-modem ]]; then
+    grep -Fq $'\033[33m[入力待ち]' "$TEST_DIR/console" || fail 'prompt color'
+    grep -Eq '^  再起動しますか？ \[y/N\]' "$TEST_DIR/console" || fail 'narrow prompt wraps mid-question'
+  fi
+  run_case 0 "$app" tty-plain --progress plain
+  reject_display $'\033' '経過 '
+done
+for app in "$scan" record-operator-list; do
+  run_case 0 "$app" tty-slow
+  expect_order '[待機中]' '[成功]' '[完了]' '所要時間' '保存先'
+  grep -Fq '経過 ' "$TEST_DIR/console" || fail "missing elapsed clock $app"
+  reject_display $'\033'
+done
 run_case 0 "$scan" tty-color
-grep -Fq $'\033[32m電波測定成功' "$TEST_DIR/console" || fail 'TTY color'
+grep -Fq $'\033[32m[成功]' "$TEST_DIR/console" || fail 'TTY color'
 run_case 1 "$scan" tty-color-empty
-grep -Fq $'\033[33m欠測（AT+QOPS）' "$TEST_DIR/console" || fail 'TTY missing data'
+grep -Fq $'\033[33m[欠測]' "$TEST_DIR/console" || fail 'TTY missing data'
 run_case 1 "$scan" tty-color-timeout
-grep -Fq $'\033[31m測定がタイムアウトしました（AT+QOPS）' "$TEST_DIR/console" || fail 'TTY error'
+grep -Fq $'\033[31m[失敗]' "$TEST_DIR/console" || fail 'TTY error'
 run_case 0 "$scan" tty-plain --progress plain --interval-seconds 4 --duration-seconds 5
-expect_display '電波測定成功' '次の測定' '終了予定'
+expect_display '[成功] 電波測定' '次の定期測定' '終了予定' '成功 2回' '結果不明 0回'
 reject_display 'あと ' '経過 ' $'\033'
 run_case 0 "$scan" tty-no-color --interval-seconds 4 --duration-seconds 5
-expect_display '電波測定成功' '次の測定' 'AT+QENG="servingcell"'
+expect_display '[成功] 電波測定' '次の定期測定' 'AT+QENG="servingcell"' '成功 2回' '結果不明 0回'
 reject_display $'\033'
 grep -Fq 'あと ' "$TEST_DIR/console" || fail 'TTY countdown'
 grep -Fq '使用コマンド　AT+QOPSCFG="scancontrol"　AT+QCFG="nwscanmode"　AT+QENG="servingcell"' \
   "$out/collection-events.log" || fail 'narrow TTY wrapped the log'
+run_case 0 "$scan" tty-after --progress plain --interval-seconds 8 --duration-seconds 9 --ntp-interval-seconds 5 --scan-after-send
+expect_display '予定時刻ごと' '通信成功ごと' '合計' '成功 3回' '次のNTP通信' '（定期1回・追加1回）' '通信結果（回）'
+reject_display 'あと ' '経過 ' $'\033'
+grep -Fq '2回（定期1回・追加1回）' "$TEST_DIR/console" || fail 'narrow measurement breakdown'
 print 'PASS command display, branches, incomplete checks, failures and narrow TTY with and without color'
+
+# Each verified exchange must be followed by exactly one set of checks and
+# one scan. The regular scan after it must keep its original deadline.
+recheck='band-scan-config-quectel network-scan-mode-quectel serving-cell-quectel'
+for method in ping ntp dns tcp; do
+  name="soracom-$method-check"
+  if [[ $method == tcp ]]; then name=$tcp; fi
+  run_case 0 "$scan" "after-$method" --scan-after-send --interval-seconds 8 --duration-seconds 9 --$method-interval-seconds 5
+  expect_count "$name" 1
+  expect_count band-scan-quectel 3
+  expect_count "$rss" 1
+  [[ "${(j: :)executed}" == *"$name $recheck band-scan-quectel $recheck band-scan-quectel" ]] ||
+    fail "$method missing post-send scan or next regular scan"
+  expect_display "${(U)method}通信後（1回目） AT+QOPS" '定期 2/2 AT+QOPS' '測定成功 2回（定期1回・追加1回）' '（2/2）' '通信後の測定 有効'
+  expect_row '測定のタイミング 成功 欠測 失敗 未実行 結果不明'
+  expect_row '予定時刻ごと 2 0 0 0 0'
+  expect_row '通信成功ごと 1 0 0 0 0'
+  expect_row '合計 3 0 0 0 0'
+  expect_row "${(U)method} 1 1 0 0"
+  (( $#records == 3 )) || fail "$method scan count"
+  "$TEST_NODE" -e '
+    const assert = require("node:assert/strict");
+    const [first, extra, next] = process.argv.slice(2).map(file => require(file))
+      .sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
+    const log = require("node:fs").readFileSync(process.argv[1], "utf8");
+    for (const [label, instant] of [["測定開始", first.started_at], ["測定終了", next.finished_at]]) {
+      assert.ok(log.includes(label + "  " + instant.slice(0, 19).replace("T", " ")));
+    }
+    for (const scan of [first, extra, next]) {
+      assert.equal(scan.result, "ok");
+      assert.equal(scan.serving_state, "NOCONN");
+      assert.equal(scan.atctl.operation.command, "AT+QOPS");
+      assert.equal(scan.context.run_id, first.context.run_id);
+    }
+    assert.equal(Date.parse(next.scheduled_at) - Date.parse(first.scheduled_at), 8000);
+    assert(Date.parse(first.finished_at) < Date.parse(extra.scheduled_at));
+    assert(Date.parse(extra.scheduled_at) <= Date.parse(extra.started_at));
+    assert(Date.parse(extra.started_at) < Date.parse(next.scheduled_at));
+  ' "$out/collection-events.log" "${records[@]}"
+  "$here/record-operator-list" --output-dir "$out" --progress plain </dev/null > "$TEST_DIR/console" 2>&1 ||
+    fail "operator list after $method"
+  "$TEST_NODE" "$here/tests/check-viewer.mjs" "${records[@]}" "$out"/*/operator-scan-*.json
+  print -r -- "PASS $method immediate scan and unchanged regular schedule"
+done
+
+run_case 0 "$scan" ping-lost --interval-seconds 6 --duration-seconds 8 --ping-interval-seconds 4 --scan-after-send
+expect_count soracom-ping-check 1
+expect_count band-scan-quectel 2
+expect_display '[失敗] PING通信 応答なし'
+expect_row '通信成功ごと 0 0 0 0 0'
+expect_row '合計 2 0 0 0 0'
+expect_row 'PING 1 0 1 0'
+
+for scenario in after-busy after-empty after-mixed; do
+  run_case 1 "$scan" "$scenario" --interval-seconds 8 --duration-seconds 10 --tcp-interval-seconds 4 --scan-after-send
+  expect_count "$tcp" 1
+  expect_count serving-cell-quectel 2
+  expect_count restart-modem 0
+  expect_display '[停止] 定期測定' '残りの定期測定 停止時点で1回'
+  expect_row '予定時刻ごと 1 0 0 0 0'
+  expect_row 'TCP 1 1 0 0'
+  extra=("$out"/*/lte-gap-*.json(N))
+  if [[ $scenario == after-empty ]]; then extra=("$records[2]"); fi
+  (( $#extra == 1 && $#records == 2 )) || fail "$scenario expected one regular and one extra record"
+  case $scenario in
+    after-busy)
+      expect_count band-scan-quectel 1
+      [[ $(plutil -extract gap raw -o - "$extra[1]") == conditions ]] || fail 'idle check gap'
+      expect_display '待受状態を確認できません'
+      expect_row '通信成功ごと 0 0 0 1 0'
+      expect_row '合計 1 0 0 1 0' ;;
+    after-empty)
+      expect_count band-scan-quectel 2
+      [[ $(plutil -extract result raw -o - "$extra[1]") == no_cells ]] || fail 'missing cells'
+      expect_display '停止条件の1回'
+      expect_row '通信成功ごと 0 1 0 0 0'
+      expect_row '合計 1 1 0 0 0' ;;
+    after-mixed)
+      expect_count band-scan-quectel 2
+      [[ $(plutil -extract gap raw -o - "$extra[1]") == unverified ]] || fail 'mixed response gap'
+      expect_display '通信の応答が混在'
+      expect_row '通信成功ごと 0 0 0 0 1'
+      expect_row '合計 1 0 0 0 1' ;;
+  esac
+done
+print 'PASS no extra scan after total PING loss, stop on busy, empty and mixed post-send responses'
+
+# Both schedules coincide at 10 s. The second extra scan follows the last
+# scheduled measurement and must not move the end of the series.
+run_case 0 "$scan" after-tie --interval-seconds 10 --duration-seconds 14 --tcp-interval-seconds 5 --scan-after-send
+expect_count band-scan-quectel 4
+expect_count "$tcp" 2
+[[ "${(j: :)executed}" == *"$tcp $recheck band-scan-quectel $recheck band-scan-quectel $tcp $recheck band-scan-quectel" ]] ||
+  fail 'wrong order on coincident deadlines'
+(( $#records == 4 )) || fail 'missing scans on coincident deadlines'
+expect_display '測定とTCPが同時刻' 'TCP通信後（1回目）' 'TCP通信後（2回目）'
+expect_row '予定時刻ごと 2 0 0 0 0'
+expect_row '通信成功ごと 2 0 0 0 0'
+expect_row '合計 4 0 0 0 0'
+expect_row 'TCP 2 2 0 0'
+print 'PASS TCP tie, numbering, separate counts and extra scan after the last regular slot'
 print -r -- "PASS $cases offline collection cases"

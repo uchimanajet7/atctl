@@ -143,11 +143,99 @@ socket replies from scan records. Compare progress with the mock's recorded
 calls and the reviewed definitions. Cover changed and unchanged scan settings,
 aborted checks, missing cells, unverified replies, restart confirmation and
 cancellation, and commands present only in some Sequence branches.
-Check terminal and plain output, masking, and the absence of terminal control
-codes in saved data. The viewer check covers the operation guide and
-exercises the HTML's own JavaScript with a simulated DOM.
-For a visual check, open the local HTML, load `sample-data` and compare the
-three filters with the counts in the example README.
+Compare the order of shared events across all three scripts and the event
+log. Check terminal and plain output, narrow widths, disabled color, elapsed
+and remaining time, and the absence of terminal controls in saved data.
+Check recording directory errors before device selection. With `atctl`
+absent from `PATH`, all three scripts must stop before creating output and
+point to **Macとモデムを準備する** in the adjacent `README-ja.md` without
+requiring the viewer. Distinguish restart cancellation from unconfirmed
+acceptance, including an unexpected line before `OK`. Compare confirmed
+communication failures with incomplete or contradictory replies.
+Verify the method, interval, result counts, recorded file locations and
+follow-up command arguments, including paths containing spaces.
+
+The viewer check covers the operator list hint inside the import group
+and the separate sample and recording instructions before import, after
+errors and when adding or removing records. It checks the declared palette
+and contrast of text, controls and chart marks. It also checks that both
+READMEs explain the sample filters, show setup before both recording choices,
+lead to shared import instructions and match the scripts.
+It exercises the HTML's own JavaScript
+with a simulated DOM, including handle-based drops, batched entry readers
+and the two file inputs. To compare both selectors and a simulated folder
+drop on a saved day, pass the path to a date folder containing distinct
+measurements and one operator list as the only argument to `check-viewer.mjs`.
+The check compares CSV, TSV and JSON exports from all four tables across
+the three input paths under each network filter. It checks save counts
+and recomputes network statistics from the unbarred cells after excluding
+rows where RSRP, RSRQ and RSSI are all zero. The synthetic checks exercise
+compact import controls, site isolation, query inspection, reset, chart
+and weakest-time navigation, pair and band comparisons, mixed and
+excluded-only pages and exports spanning pages. All comparisons run in
+memory. These checks cannot verify browser permissions, layout or a
+directory transfer from Finder.
+
+For a visual check, open the HTML directly in Chrome on macOS (`file://`).
+
+1. In the drop area, check that the optional SIM list explanation belongs
+   with the two pickers. Below it, check that **測定記録がない場合** has two
+   equally prominent choices. Read the sample instruction without a click. Use Tab
+   and Return to follow **Onyxで測定する手順（新しいタブで開きます）**. Check
+   that the adjacent `README-ja.md` opens in a new tab. Back in the viewer,
+   drag `sample-data` from Finder, cancel once, then drop it. Check that
+   the initial hints and the entire help section disappear. Compare all three filters with
+   the example README. Use **記録を管理** and **すべて外す** to restore both
+   groups. Repeat with **フォルダーを選択…** and **ファイルを選択…**.
+   Check focus returns to the last picker after removing the last record.
+   - Open only measurements, only the operator list, then both. Check
+     that neither introductory item appears, even with no matching results.
+   - Try an unreadable record first and again with records loaded. The
+     recovery message must identify how to retry. Keep the instructions
+     visible only when no records are loaded. Verify that cancelling or
+     failing to add a file preserves the comparison, the list being
+     inspected and the source rows selected for export.
+2. Check desktop and [320 CSS pixel](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
+   widths. Check the picker labels, grouping, wrapping, new-tab notice,
+   comparison numbers, units and in-table scrolling. Confirm the folder
+   button has a dark label and border on Celeste before and after import.
+   Inspect hover, keyboard focus, row highlighting, drag overlay, warnings
+   and both chart metrics. Check contrast on the rendered backgrounds against
+   the [viewer requirements](SPEC.md#23-verification-strategy) and confirm
+   that no text overlaps.
+   Check one reading and gaps. Follow a chart point
+   and the weakest time into the source table and return to the same place.
+3. Compare two named networks across common scans. Check the operator list
+   used for filtering, inspect a separate list and check that the active one
+   stays unchanged. Select a network in the band table and check the save
+   counts for all four tables.
+4. With records containing triple-zero cells, check the explanation, mixed
+   row markers and the affected-only view. Check a filter with no affected
+   cells, source paging and reset. Confirm that annotations stay out of the
+   original fields and downloads.
+
+#### First-time use
+
+Give a few new users the goals below without pointing out controls or
+commands. Observe which steps they complete independently, where they pause
+or need help, and whether their conclusions match the data. Ask what felt
+unclear. Use the sample for the offline tasks. The recording tasks require
+an operator with an Onyx and SIM. Test the two recording choices in separate
+fresh terminals so neither inherits a working directory or variable.
+
+| Goal | What to check |
+| --- | --- |
+| Open saved scans | They can open their records without following setup instructions and know when the optional operator list helps. |
+| Try the example without a modem | They can compare all three fictional networks and explain why the initial view shows only Alpha. |
+| Start recording | They can find the instructions on the empty page or go straight to the setup section of the example README. |
+| Check current signal conditions | They can record one scan, locate the saved file and display it. |
+| Compare changes over time | They can start a series directly from setup and open the results without taking a separate single scan. |
+| Narrow the choice using the SIM | They can load the operator list with the scans and identify the query used for filtering. |
+| Choose a candidate for a site and time | They can justify the choice, explain a drop in strength and find the source rows they would save. In the sample, Beta is stronger but forbidden and Gamma is absent from the list. |
+| Switch recordings | They can clear the sample, load another folder and check the record counts without deleting files. |
+
+Automated checks do not establish that readers understand the report.
+See [GOV.UK on moderated usability testing](https://www.gov.uk/service-manual/user-research/using-moderated-usability-testing).
 
 ## Before Product-Facing Changes
 

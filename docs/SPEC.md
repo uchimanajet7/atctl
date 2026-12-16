@@ -4851,13 +4851,269 @@ destination first. Report command names in first-use order from the masked
 performed. A command in a failed transcript alone is not proof of delivery.
 Keep restart confirmation, acceptance, USB detection and LTE readiness distinct.
 
+The three scripts share a Japanese terminal format. Use local `HH:MM:SS`,
+a bracketed state, the operation and any details, in that order. Group
+related values under their event and align labels, with a stacked layout
+when space is limited. A common renderer owns the following states.
+
+| Meaning | State | Terminal emphasis |
+| --- | --- | --- |
+| Preparation, context, work and waiting | 準備中, 情報, 実行中, 待機中 | Default |
+| User action, caution, missing or skipped data, cancellation | 入力待ち, 注意, 欠測, 未実行, 取消 | Yellow |
+| Verified condition, successful operation, normal end | 確認済み, 成功, 完了 | Green |
+| Failure or an unverifiable result | 失敗, 結果不明 | Red |
+| Stopped operation | 停止 | Yellow for interruption or a stop condition, red for an error |
+
+Show the task, CLI version, selected device and recording directory at
+startup. Report one transition per event. Separate waiting for user input
+from waiting for a response or deadline. For a restart, identify the device,
+interruption and command before the default-no `[y/N]` prompt. Report an
+unsent cancellation separately from stopping after a request. Report USB
+disconnect and rediscovery waits and confirmations separately. Completion
+requires acceptance and USB checks. Identify the candidate and report LTE
+readiness as unchecked. A single scan is optional before a series.
+
+Show elapsed time for ongoing work and remaining time for scheduled waits
+in an interactive terminal. Keep results and errors available after redraw.
+Respect `NO_COLOR` and `--progress plain` independently. Write plain events
+with full timestamps and script names to `collection-events.log` once logging
+is available. Keep terminal controls, live clocks and typed answers out of
+the log. Report the outcome, what was saved or skipped, and an applicable
+recovery step. A completed single scan or operator query includes its count,
+time through saving and file path. A series identifies the recording folder.
+Keep the list query's SIM check separate from its estimated wait.
+
+Each communication uses the same state and operation positions. Show the
+PING packet counts, NTP time and unchanged clock, DNS address count and TTL,
+or TCP number, acknowledged byte count and closure outcome as applicable.
+Report attempts, successes, confirmed failures and unverified results in
+separate columns. Count a verified all-lost PING as a failed exchange, with
+no post-send scan. An explicit failed Sequence can establish a failure.
+Missing, inconsistent or unverifiable evidence cannot establish delivery or
+failure. Stop on an unverified exchange and preserve the last confirmed facts.
+
+See the [CLI Guidelines on consistency](https://clig.dev/#subcommands),
+[GitHub Primer on text and color](https://primer.style/accessibility/foundations/cli-accessibility/#make-text-carry-the-meaning),
+[Digital Agency progress guidance](https://design.digital.go.jp/dads/components/progress-indicator/)
+and [GOV.UK guidance on next steps](https://design-system.service.gov.uk/patterns/confirmation-pages/).
+
 Progress and the event log must distinguish missing cells, failure, a skipped
 scan and an unverified result. Keep outcomes and recovery guidance readable
 without color or live updates. Keep terminal rendering and communication
-output out of measurement JSON. The example guides must explain the same
-operations, results and masked diagnostics. See the
+output out of measurement JSON. The example's [Japanese](../examples/compare-lte-signals-by-carrier/README-ja.md)
+and [English](../examples/compare-lte-signals-by-carrier/README.md) READMEs must
+cover the same setup, recording folder selection, fixed and interactive
+timing examples, optional traffic, restart confirmation and cancellation,
+command tables, results and masked diagnostics. See the
 [CLI accessibility guidelines](https://primer.style/accessibility/foundations/cli-accessibility/#communicate-status-and-recovery)
 and [OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude).
+
+A single measurement reports its outcome and saved file. For a series, show
+the planned regular count and deadline. While waiting, show successes so far,
+the next regular slot and any next communication. Count only regular slots
+toward schedule progress. At the end, separate the configured schedule and
+actual scan times from measurement outcomes and communication results. Show
+successes, missing cells, failures (including timeouts), skipped scans and
+unverified outcomes in the same order. With `--scan-after-send`, show the
+same columns for scheduled and post-communication measurements, then their
+column totals. Report regular slots remaining at a stop separately. Omit
+inapplicable sections and keep counts intelligible on narrow terminals.
+See [Microsoft's guidance on parallel table entries](https://learn.microsoft.com/en-us/style-guide/scannable-content/tables)
+and the [UK Analysis Function guidance on table totals](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-tables/).
+
+All measurement timings use the same scan, validation, JSON schema and
+`lte-scan-YYYYMMDD-HHMMSS-<uuid>.json` naming rule. Use the same timestamp
+and UUID pattern for `lte-gap` records. Keep timing context in progress and
+the event log. The viewer must use record contents and times, accept earlier
+names and report the same five outcomes for the selected records. It must
+not infer a schedule position or a communication type from a filename.
+
+The local comparison page helps users choose a carrier for a site and time
+of use. Present import, conditions, comparison, trends, detailed comparisons,
+then operator and cell records. Keep the primary results visible before
+technical details. Follow the [ONS guidance on information priority](https://service-manual.ons.gov.uk/data-visualisation/guidance/dashboards).
+
+Keep the three-bar artwork in `favicon.svg` beside the HTML. Both the
+[favicon](https://html.spec.whatwg.org/multipage/links.html#rel-icon) and the
+[icon to the left of the page title](https://design.digital.go.jp/dads/components/heading/usage/)
+reference `./favicon.svg` directly. Allow the local file in
+[`img-src`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/img-src)
+so both icons work offline. Align the [decorative image](https://www.w3.org/WAI/tutorials/images/decorative/)
+with the first line of the title and give it an empty `alt` attribute.
+
+While no records are loaded, make opening records the primary action.
+Group the initial instructions by the reader's goal.
+
+- **Open existing records.** Inside the drop area, associate the pickers
+  with the JSON and multiple-selection hint and the optional SIM operator
+  list explanation. Scans alone are enough to compare signals. Explain that
+  a list can narrow the comparison to carriers available or registered at
+  the time of the query.
+- **Try a sample or take measurements.** Place the separate section
+  **測定記録がない場合** below the drop area.
+  Give **モデムなしで試す** and **自分で測定する** equal heading levels.
+  Under the first, explain in one visible sentence how to open `sample-data`.
+  Under the second, link **Onyxで測定する手順（新しいタブで開きます）** to
+  the adjacent `README-ja.md`. Keep the filename out of the link text.
+  Both paths must be readable without expanding a control. Keep more space
+  between groups than between each heading and its content, including on
+  narrow screens. Explain the sample's initial Alpha filter and how to
+  compare all three fictional carriers in both example READMEs.
+
+Follow the Digital Agency's guidance on [spacing](https://design.digital.go.jp/dads/foundations/spacing/)
+and [headings](https://design.digital.go.jp/dads/components/heading/usage/),
+and [W3C form instructions](https://www.w3.org/WAI/tutorials/forms/instructions/).
+Show these initial instructions according to the records currently open.
+
+| State | Initial instructions | What the user sees |
+| --- | --- | --- |
+| First visit or last record removed | Visible | File and folder selection |
+| Initial import fails with no readable records | Visible | Reason and how to retry |
+| Scans alone | Hidden | All measured networks and how to add an operator list |
+| Operator list alone | Hidden | List contents and how to add scans |
+| Both kinds of record, including the sample | Hidden | Record counts, actions, filters and comparison |
+| Partial import or failed addition to existing records | Hidden | Recovery guidance and the records that loaded successfully |
+| Filters match no data | Hidden | How to adjust the comparison conditions |
+
+When an addition fails without loading any records, keep the current
+comparison, the list being inspected and the selected source rows intact.
+Retry instructions must match the picker labels visible after the attempt.
+
+See [Carbon on empty states](https://www.carbondesignsystem.com/building-blocks/core/patterns/empty-states),
+the Digital Agency on [disclosure](https://design.digital.go.jp/dads/components/disclosure/)
+and [link text](https://design.digital.go.jp/dads/foundations/link-text/accessibility/),
+and [GOV.UK on identifying new tabs](https://design-system.service.gov.uk/styles/links/#opening-links-in-a-new-tab).
+
+Use the [Soracom logo colors](https://design.soracom.io/brand/logo/) and
+[design system palette](https://design.soracom.io/design-system/styles/colors/)
+locally, with one [primary button](https://design.soracom.io/design-system/elements/buttons/)
+in the picker group. Use the same colors for initial selection and additions.
+
+| Role | Color |
+| --- | --- |
+| Top rule and primary folder button | Celeste `#34CDD7` with Gray darkest `#1E1D21` for button text |
+| Body and headings | Gray darkest on white |
+| Controls, borders, links, chart lines and markers | Celeste darker `#005F65` on white or pale backgrounds |
+| Primary hover and focus outlines | Celeste darkest `#023F43` with white text on dark fills |
+| Comparison row emphasis | Celeste lightest `#D7F8FA` |
+| Drop area and drag overlay | Celeste bright `#EDFDFE` |
+
+Keep warnings distinct, preserve visible keyboard focus and provide
+non-color cues. Check [text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+of at least 4.5 to 1 for normal text and [non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
+of at least 3 to 1 for essential control boundaries and chart marks.
+The bright primary fill alone cannot distinguish the button from white.
+Use a dark outline and test both sides of it.
+
+If the three recording scripts cannot find `atctl`, direct the user to
+**Macとモデムを準備する** in `README-ja.md` beside the scripts. This must
+work without opening the viewer. Follow the [CLI guidelines on errors](https://clig.dev/#errors).
+
+Keep terminal examples and command tables in both example READMEs. Each
+language must present the same path from setup to comparison. Give the Mac
+and modem prerequisites, recording folder and working directory once before
+the choice between a single scan and a series. Either choice must work
+directly after setup. Follow both with the optional SIM operator query and
+one shared procedure to open the saved folder, replace samples, check record
+counts and compare results. See [GitHub on prerequisites and optional steps](https://docs.github.com/en/contributing/style-guide-and-content-model/style-guide#procedural-steps)
+and [Google on multiple procedures](https://developers.google.com/style/procedures).
+
+Expose **ファイルを選択…** for one or more JSON files and **フォルダーを選択…**
+for a recording folder. After import, use a compact record count with
+**ファイルを追加…**, **フォルダーを追加…** and **記録を管理**. Keep both
+pickers keyboard accessible with targets at least 44 CSS pixels high that
+wrap on narrow screens. During a file drag, show one full-viewport drop
+target, including after import. Ignore non-file drags. See the Digital Agency's
+[drop area](https://design.digital.go.jp/dads/components/file-upload/usage/)
+and [button guidance](https://design.digital.go.jp/dads/components/button/usage/).
+
+Dropping files, folders or a mixture into the same area must load the same
+records as selecting them. This includes a date folder and a parent folder
+with nested dates. Read JSON files locally and use the same validation,
+duplicate detection and filtering for all paths. An unreadable folder must
+be identified with a way to select it again, preserving readable records.
+
+For folder drops, acquire all available file system handles in the drop
+event before awaiting any of them. Traverse directory handles recursively.
+Retain support for entry readers and plain files when handles are unavailable.
+See [directory drag and drop](https://web.dev/articles/files/drag-and-drop-directories)
+and [handle acquisition timing](https://developer.mozilla.org/en-US/docs/Web/API/DataTransferItem/getAsFileSystemHandle).
+
+Show the site, period, daily time range, network scope and applicable operator
+query together. Never combine sites. At a site with one list, start with LTE
+networks available or registered at query time. Also allow all listed LTE
+networks (including forbidden and unknown) and all measured networks. With
+no list or several unselected lists, show all measured networks and explain
+how to enable the other scopes. Link to the applicable query and keep
+inspection of another list independent. A list alone can be inspected and
+saved. **条件をリセット** restores the initial time and network filters for
+the selected site. See the [MOJ filter pattern](https://design-patterns.service.justice.gov.uk/components/filter/).
+
+Put network name and PLMN, observations out of successful scans, median,
+minimum and maximum RSRP and median RSRQ together. Show units, observation
+coverage and the actual time span. Do not promote a winner or assign scores.
+Keep the weakest observation time, RSRQ range and barred-only counts in
+details. One observation cannot establish stability. Explain missing data,
+invalid selections and how to recover. Keep each record on one row, use
+consistent units, align numbers and contain horizontal overflow within
+tables. See the [UK Analysis Function table guidance](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-tables/)
+and [Digital Agency table accessibility guidance](https://design.digital.go.jp/dads/components/table/accessibility/).
+
+Each LTE trend chart must show its network name or PLMN and **観測 12/12回**
+with the actual counts for the selection. Use the same denominator and
+numerator as the comparison table for RSRP and RSRQ. Count a network at
+most once per successful scan with a representative value. Omit the point
+total across networks. Use shared time and value scales within each metric,
+isolated points for single readings and breaks at missing observations.
+Link points to the matching scan and network by pointer or keyboard.
+Allow returning to the comparison with its conditions intact. See
+[ONS small multiples](https://service-manual.ons.gov.uk/data-visualisation/chart-types/small-multiple-charts),
+[ONS missing data](https://service-manual.ons.gov.uk/data-visualisation/chart-types/line-chart)
+and W3C guidance on [chart descriptions](https://www.w3.org/WAI/tutorials/images/complex/)
+and [keyboard access](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html).
+
+For two networks use only shared scans. Show names and PLMNs, counts in
+each direction and ties, and the values and differences by scan for both
+metrics. Keep the distribution of differences and time-of-day counts for
+long series available in details. Let users inspect bands for a selected
+network. Each of the network, band, operator and cell tables displays its
+save count with CSV, TSV and JSON controls. Save the matching rows across
+all pages. Keep filters local to the corresponding table, export columns
+and file names unchanged. See [Digital Agency table controls](https://design.digital.go.jp/dads/components/table-control/).
+
+For each successful LTE scan, retain every cell in **セルごとの測定値（元データ）**.
+Exclude a cell from comparisons when RSRP, RSRQ and RSSI are **all explicitly
+zero**. Missing RSSI and a zero in just one or two fields do not satisfy this
+rule. Apply the existing access restriction (CBA) independently. Select the
+strongest remaining unbarred cell per PLMN and per PLMN/band. Use the median
+RSRQ of the strongest cells when tied. Apply these representatives to the
+summary, tables, paired comparisons, charts and comparison exports. If none
+remain for a PLMN in a scan, omit its observation, break the line and keep the
+successful scan in the denominator. Count a barred-only scan only when every
+cell of that PLMN is barred.
+
+This viewer rule prevents a triple-zero cell from outranking negative
+readings. It does not diagnose the cause or imply loss of service.
+Quectel's [AT+QOPS example](https://forums.quectel.com/uploads/short-url/w8Y0o7voqL5apyCaZtpszM0up1D.pdf#page=101)
+pairs −74 dBm with zero RSRQ. The [RSSI example](https://forums.quectel.com/uploads/short-url/w8Y0o7voqL5apyCaZtpszM0up1D.pdf#page=102)
+places RSSI before CBA. [3GPP TS 36.133 V19.6.0 §9.1.4](https://www.etsi.org/deliver/etsi_ts/136100_136199/136133/19.06.00_60/ts_136133v190600p.pdf#page=826)
+defines LTE RSRP reporting levels. Neither source specifies this exclusion.
+Keep questionable readings available for inspection as described in
+[NIST's guidance on outliers](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35h.htm).
+
+When affected rows exist, link from the comparison to the cell table and
+announce their count. Explain the reason once above the cell table for the
+current source selection, with the method and references under **判定方法と参考資料**.
+Only when affected and other rows are mixed, mark affected rows with **※**
+and associate the explanation programmatically. Keep timestamps and numbers
+free of annotations. Let users inspect only affected rows and undo the filter.
+Omit the notice for unaffected selections. Preserve measured values, scan status and source export
+columns in CSV, TSV and JSON. The comparison rule must never remove rows
+from source exports. As before, explicit source table filters apply.
+Follow the [Digital Agency notice guidance](https://design.digital.go.jp/dads/components/notice-block/),
+[ONS guidance on annotations](https://service-manual.ons.gov.uk/data-visualisation/guidance/annotations)
+and WCAG guidance on [color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)
+and [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html).
 
 REQ-TEST-004A: The normal Rust verification gate MUST include formatting,
 full-target type checking, all-feature unit/doc tests, and Clippy with warnings

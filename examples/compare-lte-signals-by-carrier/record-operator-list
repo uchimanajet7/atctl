@@ -36,20 +36,20 @@ valid_list() {
   return 0
 }
 record_list() {
-  local entries
-  check_query sim-pin-status 'SIMの準備状態を確認します' '^\+CPIN: *READY$' \
+  local entries action=事業者一覧の取得
+  check_query sim-pin-status 'SIM準備状態の確認' '^\+CPIN: *READY$' \
     'SIMの準備完了を確認できません' 'SIMの挿入状態とPIN設定を確認してください。' &&
-    check_query iccid 'SIMの識別情報を確認します' '^\+QCCID: *[0-9*]+$' \
+    check_query iccid 'SIM識別情報の確認' '^\+QCCID: *[0-9*]+$' \
       'ICCIDの応答を確認できません' 'SIMの接触や準備状態を確認してください。' ||
-      { event '事業者一覧の照会は実行していません。' error; return 1; }
-  event 'SIMの確認が完了しました。' ok '　事業者一覧の照会には通常2〜3分かかります。' || return 1
+      { event 未実行 "$action" 'SIMの事前確認で停止しました。'; return 1; }
+  event 確認済み SIM && event 情報 所要時間の目安 '2〜3分' || return 1
   integer since=$EPOCHSECONDS
-  invoke available-operators 600 '事業者一覧を照会します' && acknowledged available-operators ||
-    { event '事業者一覧は保存していません。' error; return 1; }
+  invoke available-operators 600 "$action" && acknowledged available-operators ||
+    { event 停止 "$action" '事業者一覧は保存していません。' error; return 1; }
   valid_list || { preset_error available-operators '事業者一覧の形式を確認できません' '一覧は保存していません。'; return 1; }
-  if ! publish operator-scan; then event '事業者一覧を保存できません。空き容量と書き込み権限を確認してください。' error; return 1; fi
-  event '事業者一覧の取得成功' ok "　通信方式別 $entries 行　照会から保存まで $(( EPOCHSECONDS - since )) 秒" &&
-    event "保存先 $saved_file"
+  if ! publish operator-scan; then issue 事業者一覧の保存 '保存できません。' '空き容量と書き込み権限を確認してください。'; return 1; fi
+  event 成功 "$action" "通信方式別 ${entries}行" &&
+    completed_file "$action" "$(( EPOCHSECONDS - since ))" 照会
 }
 arguments "$@" || { usage >&2; exit 2; }
-start_session && identify_modem && init_site && record_list
+begin_operation && record_list

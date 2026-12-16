@@ -8,7 +8,7 @@ typeset -r project_root=${tool_dir:h:h}
 typeset -r preset_file="$project_root/examples/presets/quectel.toml"
 site_json='' run_id='' lte_mask='' remembered='' device_lock=''
 typeset -A commands_by_name approvals
-integer group_queries=0
+integer group_queries=0 scan_after_send=0
 output_dir='' interval='' duration='' communication='' communication_interval='' stop_after_empty='' bus='' address='' work='' pending=''
 at_interface='' bulk_in='' bulk_out=''
 typeset -a usb reply_lines usb_devices
@@ -16,6 +16,7 @@ typeset -A usb_ids
 selected_usb_id=''
 actual_command='' at_result='' at_rc=0 started='' finished='' scheduled='' saved_file=''
 invoked_preset=''
+task=$program
 typeset -r pdp_deact_pattern='^[+]QIURC:[[:blank:]]*"pdpdeact"[[:blank:]]*,[[:blank:]]*([1-9]|1[0-6])$'
 lte_config='AT+QOPSCFG="scancontrol"'
 
@@ -23,7 +24,8 @@ usage() {
   case $mode in
     signals) print -r -- 'Onyx の4G電波を1回、または指定した間隔で測定し、応答をJSONで記録します。' ;;
     operators) print -r -- 'SIMの状態を確認し、絞り込みに使う事業者一覧を1回取得します。通常2〜3分かかります。' ;;
-    restart) print -r -- 'Onyx を手動で1回だけ再起動します。通信が切れます。確認 [y/N] で y または yes を入力すると実行し、Returnだけで取り消します。' ;;
+    restart) print -r -- 'Onyx を手動で1回だけ再起動します。通信が切れます。確認 [y/N] で y または yes を入力すると実行し、Returnだけで取り消します。'
+      print -r -- '要求受付、USB切断、再検出を確認します。LTEの復帰は未確認です。待受に戻ってから単発・定期の測定を開始してください。' ;;
   esac
   print -r -- "使い方: ./$program --output-dir 記録先${schedule_help} [--progress auto|plain]"
   print -r -- "例: ./$program --output-dir \"\$records\""
@@ -34,13 +36,18 @@ usage() {
     print -r -- '  --ntp-interval-seconds 秒   100.127.0.123 から時刻を取得（時計は変更しません）'
     print -r -- '  --dns-interval-seconds 秒   ntp.soracom.io を名前解決（キャッシュ設定を照会）'
     print -r -- '  --tcp-interval-seconds 秒   unified.soracom.io:23080 に {"atctl_lte_seq":1} から順に送信'
+    print -r -- '  --scan-after-send          上記の通信が成功するたび、待受を1回確認して直ちに追加走査します。待受を確認できない場合は停止します。'
+    print -r -- '通信後の測定は定期測定と同じ場所に保存します。定期測定の番号は進めず、終了時に内訳と合計を表示します。'
     print -r -- 'TCPの連番は起動ごとに1から始まります。SIMグループの転送先にも届く場合があります。'
     print -r -- '定期通信には分割応答に対応した atctl と examples/sequences/soracom.toml を使用します。'
     print -r -- '通信前に方式と宛先、終了後に結果と使用コマンドを表示します。送信本文は表示しません。'
+    print -r -- '電波測定は成功・欠測・失敗・未実行・結果不明、通信は実行・成功・失敗・結果不明を別々に集計します。'
     print -r -- '指定時はOnyxのSIM回線を使用し、必要な場合だけPDPコンテキスト1を有効化します。'
     print -r -- '開始時に必要に応じて4G全バンドを指定し、RSSI出力を1回有効化します。通常の接続方式は変更しません。'
   fi
-  print -r -- '表示の見方: 操作の説明（ATコマンド）の後に結果を表示します。確認や予定の表示だけでは送信は確定しません。'
+  print -r -- '表示の見方: 時刻  [状態]  操作  詳細。ATコマンドはスクリプトが実行します。'
+  print -r -- '[入力待ち] は回答が必要です。[待機中] は操作不要です。[確認済み] は確認の結果、[成功] は個別の処理、[完了] は手順全体を示します。'
+  print -r -- '[失敗] は処理の失敗、[結果不明] は成否が未確認です。[停止] や [取消] の場合は理由と記録先を確認してください。'
   print -r -- '記録先の collection-events.log で進行と結果、atctl/logs/ でマスク済みの応答を確認できます。'
   print -r -- '--progress auto（既定）は端末で残り時間や経過時間を更新します。--progress plain は予定と処理の節目、結果を行ごとに表示します。'
   print -r -- '端末では成功は緑、注意・確認入力・欠測は黄、エラーは赤で表示します。色を消すにはコマンドの先頭に NO_COLOR=1 を付けます。'
@@ -49,51 +56,25 @@ usage() {
   print -r -- '対象: atctl devices の一覧で Quectel EG25-G が1台なら自動選択。複数台やUSB番号の変更時は --bus 番号 --address 番号 を指定。'
   print -r -- 'ATポート: interface 2 のUSB記述子を使用。変更は --interface 番号 --bulk-in 0xNN --bulk-out 0xNN をセットで指定。'
 }
-# Keep one event in the log even if its terminal rendering spans lines.
-write_event() {
-  local stamp
-  timestamp || return 1
-  stamp=$REPLY
-  print -ru2 -- "${stamp[12,19]}  $1"
-  print -r -- "$stamp  $program  $2${log_detail:-}" >> "$output_dir/collection-events.log"
+issue() {
+  event 失敗 "$1" "$2" || return 1
+  if [[ -n ${3:-} ]]; then detail 対処 "$3"; fi
 }
-# Arguments after the destination are text/style pairs. A final unpaired
-# string stays plain. Keep the original text separate from terminal styling.
-terminal_message() {
-  local destination=$1 label kind plain='' rendered=''
-  local -i color=0
-  shift
-  if [[ -t 2 && -z ${NO_COLOR:-} && ${TERM:-} != dumb ]]; then color=1; fi
-  for label kind in "$@"; do
-    plain+=$label
-    if (( color )); then
-      case $kind in
-        ok)            label=$'\e[32m'"$label"$'\e[0m' ;;
-        warn|no_cells) label=$'\e[33m'"$label"$'\e[0m' ;;
-        error)         label=$'\e[31m'"$label"$'\e[0m' ;;
-      esac
-    fi
-    rendered+=$label
-  done
-  case $destination in
-    event)  write_event "$rendered" "$plain" ;;
-    prompt) print -nru2 -- "$rendered" ;;
-    line)   print -ru2 -- "$rendered" ;;
-  esac
+cancel_restart() {
+  event 取消 再起動手順 '再起動要求は未送信です。' &&
+    detail 記録先 "$output_dir/collection-events.log"
 }
-event() { terminal_message event "$@"; }
-# Extra device and file details are available in the permanent event log.
-detailed_event() {
-  local log_detail=${1:+　$1}
-  shift
-  event "$@"
-}
-problem() { terminal_message line "$*" error; return 1; }
 
 arguments() {
   local seconds_value max_seconds=$(( 9223372036854775807 - EPOCHSECONDS - 1 ))
   while (( $# )); do
     if [[ $1 == --help || $1 == -h ]]; then usage; exit 0; fi
+    if [[ $1 == --scan-after-send ]]; then
+      [[ $mode == signals ]] || { problem "$program は $1 に対応していません。"; return 1; }
+      scan_after_send=1
+      shift
+      continue
+    fi
     if (( $# < 2 )) || [[ -z $2 || $2 == --* ]]; then problem "$1 の値を指定してください。"; return 1; fi
     case $1 in
       --output-dir) output_dir=$2 ;;
@@ -135,6 +116,9 @@ arguments() {
     shift 2
   done
   [[ -n $output_dir ]] || { problem '--output-dir で記録先を指定してください。'; return 1; }
+  if (( scan_after_send )) && [[ -z $communication ]]; then
+    problem '--scan-after-send には PING・NTP・DNS・TCP のいずれか1つの通信間隔を指定してください。'; return 1
+  fi
   if [[ -n $communication && ( -z $interval || -z $duration ) ]]; then
     problem "--${communication:l}-interval-seconds $communication_interval は定期測定用です。--interval-seconds と --duration-seconds を両方指定してください。"; return 1
   fi
@@ -181,11 +165,14 @@ interrupted() {
   if [[ -n $work ]]; then
     if [[ $mode == restart && $invoked_preset != restart-modem ]]; then
       print -u2
-      event '再起動を取り消しました。再起動要求は未送信です。' warn
+      cancel_restart
     elif [[ $mode == restart ]]; then
-      event '再起動の確認を中止しました。' warn '再送せず、USBの状態を確認してください。'
+      event 停止 再起動手順 '再起動要求後の確認を中止しました。'
+      detail 記録先 "$output_dir/collection-events.log"
+      detail 対処 '再送せず、USBの状態を確認してください。'
     else
-      event '操作を中止しました。' warn "保存済みの記録とログは残ります。記録先 $output_dir"
+      event 停止 "$task" '操作を中止しました。保存済みの記録とログは残ります。'
+      detail 記録先 "$output_dir"
     fi
   fi
   exit "$1"
@@ -214,7 +201,7 @@ review() {
        $(field "$f" operation.definition.origin string) == "$origin" &&
        ( $origin == product || $(field "$f" operation.definition.path string) == "$preset_file" ) ]] &&
     review_matches_policy "$f" "$policy" ||
-    { event "$name の定義または承認区分を照合できないため、送信を中止します。atctl preset show で定義を確認してください。プリセット $preset_file" error; return 1; }
+    { issue 定義の確認 "$name の定義または承認区分を照合できないため、送信を中止します。" "atctl preset show で定義を確認してください。プリセット $preset_file"; return 1; }
   commands_by_name[$name]=$cmd
   approvals[$name]=$policy
 }
@@ -247,14 +234,14 @@ list_usb_devices() {
   usb_devices=()
   usb_ids=()
   listing=$(atctl devices) ||
-    { event 'USBを列挙できません。接続許可とケーブルを確認してください。' error; return 1; }
+    { issue 機器の確認 'USBを列挙できません。' '接続許可とケーブルを確認してください。'; return 1; }
   # The unindented header and the following descriptors belong to one device.
   # The sentinel closes the final block even when no other header follows it.
   for line in "${(@f)listing}" end; do
     if [[ $line != [[:space:]]* ]]; then
       if [[ -n $key && ( $maker == Quectel || $maker == 'Quectel '* ) && $product == EG25-G ]]; then
         [[ -z ${usb_ids[$key]:-} ]] ||
-          { event "USB番号 $key が重複しています。atctl devices で対象を確認してください。" error; return 1; }
+          { issue 機器の確認 "USB番号 $key が重複しています。" "atctl devices で対象を確認してください。"; return 1; }
         usb_devices+=("$key")
         usb_ids[$key]=$id_pair
       fi
@@ -271,9 +258,9 @@ list_usb_devices() {
 verify_port() {
   local descriptors line pattern found=0 iface=${at_interface:-2} ep_in='' ep_out=''
   descriptors=$(atctl inspect --bus "$bus" --address "$address") ||
-    { event 'USB記述子を読めません。Onyxの接続を確認してください。' error; return 1; }
+    { issue 機器の確認 'USB記述子を読めません。' 'Onyxの接続を確認してください。'; return 1; }
   [[ $descriptors == "Device: EG25-G $selected_usb_id bus=$bus address=$address"$'\n'* ]] ||
-    { event '指定したUSB機器と照合できません。atctl devices で対象を再確認してください。' error; return 1; }
+    { issue 機器の確認 '指定したUSB機器と照合できません。' 'atctl devices で対象を再確認してください。'; return 1; }
   pattern="^[[:space:]]*Descriptor-shape AT candidate: interface=$iface alt=0 bulk-in=(0x8[1-9a-f]) bulk-out=(0x0[1-9a-f])[[:space:]]*$"
   for line in "${(@f)descriptors}"; do
     [[ $line =~ $pattern ]] || continue
@@ -281,7 +268,7 @@ verify_port() {
     ep_in=$match[1] ep_out=$match[2]
     (( ++found ))
   done
-  (( found == 1 )) || { event "ATポートを1組に特定できません。atctl inspect --bus $bus --address $address で確認してください。" error; return 1; }
+  (( found == 1 )) || { issue 機器の確認 "ATポートを1組に特定できません。" "atctl inspect --bus $bus --address $address で確認してください。"; return 1; }
   at_interface=$iface bulk_in=$ep_in bulk_out=$ep_out
   usb=(--bus "$bus" --address "$address" --interface "$at_interface" --bulk-in "$bulk_in" --bulk-out "$bulk_out")
 }
@@ -289,7 +276,7 @@ recheck_target() {
   local target="$bus:$address"
   list_usb_devices || return 1
   [[ ${usb_ids[$target]:-} == "$selected_usb_id" ]] ||
-    { event '選択したOnyxを確認できません。機器の差し替えとUSB接続を確認し、atctl devices で対象を確認してください。' error; return 1; }
+    { issue 機器の確認 '選択したOnyxを確認できません。' '機器の差し替えとUSB接続を確認し、atctl devices で対象を確認してください。'; return 1; }
   verify_port
 }
 select_device() {
@@ -298,66 +285,90 @@ select_device() {
     previous=(${(s: :)$(<"$output_dir/.onyx-target")})
     [[ $#previous == 5 && $previous[1] == <0-255> && $previous[2] == <0-255> &&
        $previous[3] == <0-255> && $previous[4] == 0x8[1-9a-f] && $previous[5] == 0x0[1-9a-f] ]] ||
-       { event '記録先の .onyx-target が不正です。別の記録先を指定してください。' error; return 1; }
+       { issue 記録先の確認 '記録先の .onyx-target が不正です。' '別の記録先を指定してください。'; return 1; }
   fi
   list_usb_devices || return 1
   if [[ -z $selected ]]; then
     if (( ! $#usb_devices )); then
-      event 'Quectel EG25-G が見つかりません。USBの接続許可と atctl devices のメーカー・製品名を確認してください。' error
+      issue 機器の確認 'Quectel EG25-G が見つかりません。' 'USBの接続許可と atctl devices のメーカー・製品名を確認してください。'
       return 1
     elif (( $#usb_devices > 1 )); then
-      event "Quectel EG25-G が $#usb_devices 台あります。atctl devices で対象を確認し、--bus 番号 --address 番号 を指定してください。候補（bus:address） ${(j:, :)usb_devices}" error
+      issue 機器の確認 "Quectel EG25-G が $#usb_devices 台あります。" "atctl devices で対象を確認し、--bus 番号 --address 番号 を指定してください。候補（bus:address） ${(j:, :)usb_devices}"
       return 1
     fi
     bus=${usb_devices[1]%:*} address=${usb_devices[1]#*:}
     if (( $#previous )) && [[ "$bus:$address" != "$previous[1]:$previous[2]" ]]; then
-      event "前回のUSB番号（$previous[1]:$previous[2]）と異なります。atctl devices で確認し、目的の機器なら --bus $bus --address $address を指定してください。" error; return 1
+      issue 機器の確認 "前回のUSB番号（$previous[1]:$previous[2]）と異なります。" "atctl devices で確認し、目的の機器なら --bus $bus --address $address を指定してください。"; return 1
     fi
   fi
   target="$bus:$address"
   selected_usb_id=${usb_ids[$target]:-}
-  [[ -n $selected_usb_id ]] || { event '指定した番号のQuectel EG25-Gがありません。atctl devices で再確認してください。' error; return 1; }
+  [[ -n $selected_usb_id ]] || { issue 機器の確認 '指定した番号のQuectel EG25-Gがありません。' 'atctl devices で再確認してください。'; return 1; }
   if (( $#previous )) && [[ -z $at_interface && $target == "$previous[1]:$previous[2]" ]]; then
     at_interface=$previous[3] bulk_in=$previous[4] bulk_out=$previous[5]
   fi
   device_lock="$tool_dir/.locks/usb-$bus-$address"
-  /bin/mkdir -p "$tool_dir/.locks" && : >> "$device_lock" || { event "機器の使用状況を記録できません。$tool_dir の書き込み権限を確認してください。" error; return 1; }
+  /bin/mkdir -p "$tool_dir/.locks" && : >> "$device_lock" || { issue 機器の確認 "機器の使用状況を記録できません。" "$tool_dir の書き込み権限を確認してください。"; return 1; }
   typeset -g device_fd
-  zsystem flock -t 0 -f device_fd "$device_lock" || { event "このOnyx（$target）は別の処理で使用中です。完了を待ってください。" error; return 1; }
+  zsystem flock -t 0 -f device_fd "$device_lock" || { issue 機器の確認 "このOnyx（$target）は別の処理で使用中です。" "完了を待ってください。"; return 1; }
   verify_port || return 1
   detailed_event "VID:PID=$selected_usb_id、interface=$at_interface、IN=$bulk_in OUT=$bulk_out" \
-    '対象 Quectel EG25-G' ok "（bus=$bus address=$address）" &&
-    event "記録先 $output_dir"
+    確認済み 対象機器 "Quectel EG25-G（bus=$bus address=$address）" &&
+    event 情報 記録先 "$output_dir"
+}
+
+begin_operation() {
+  if start_session && identify_modem; then
+    [[ $mode == restart ]] && return 0
+    init_site && return 0
+  fi
+  case $mode in
+    restart) event 停止 再起動手順 '再起動要求は未送信です。' error ;;
+    operators) event 未実行 事業者一覧の取得 '事前確認で停止しました。' ;;
+    signals) event 未実行 電波測定 '事前確認で停止しました。' ;;
+  esac
+  if [[ -n $work ]]; then detail 記録先 "$output_dir/collection-events.log"; fi
+  return 1
 }
 
 start_session() {
-  (( $+commands[atctl] )) || { problem 'atctl が見つかりません。比較用HTMLの「Onyxで測定記録を作る手順」を確認してください。'; return 1; }
-  local os version awake_pid task
+  local os version awake_pid reason
   case $mode in
     signals) if [[ -n $interval ]]; then task=定期測定; else task=単発測定; fi ;;
     operators) task=事業者一覧の取得 ;;
     restart) task=モデムの再起動 ;;
   esac
+  if (( ! $+commands[atctl] )); then
+    issue "$task" 'atctl が見つかりません。' 'スクリプトと同じフォルダーの README-ja.md にある「Macとモデムを準備する」を確認してください。'
+    return 1
+  fi
   os=$(/usr/bin/sw_vers -productVersion) && [[ ${os%%.*} == <12-> ]] || { problem 'macOS 12以降の plutil が必要です。'; return 1; }
   [[ -r $preset_file ]] || { problem "プロジェクトのプリセットを読み込めません。配置を確認してください。$preset_file"; return 1; }
   [[ -x /usr/bin/caffeinate ]] || { problem '画面と本体のスリープを防止できません。/usr/bin/caffeinate を確認してください。'; return 1; }
   # Bind both assertions to this script, before opening any lock files.
   /usr/bin/caffeinate -di -w "$$" </dev/null &
   awake_pid=$!
-  /bin/mkdir -p -- "$output_dir" || return 1
+  reason=$(/bin/mkdir -p -- "$output_dir" 2>&1) || {
+    issue 記録先の準備 '記録フォルダーを作成できません。'
+    detail 詳細 "$reason"
+    detail 対処 '--output-dir に書き込み可能なフォルダーを指定してください。'
+    return 1
+  }
   output_dir=${output_dir:A}
   export XDG_STATE_HOME="$output_dir"
-  : >> "$output_dir/.collection.lock" || return 1
+  : >> "$output_dir/.collection.lock" ||
+    { issue 記録先の準備 '記録先を確保できません。' '記録先の書き込み権限を確認してください。'; return 1; }
   typeset -g lock_fd
   zsystem flock -t 0 -f lock_fd "$output_dir/.collection.lock" ||
     { problem "この記録先で別の収集が実行中です: $output_dir"; return 1; }
-  work=$(/usr/bin/mktemp -d "$output_dir/.collect.XXXXXXXX") || return 1
+  work=$(/usr/bin/mktemp -d "$output_dir/.collect.XXXXXXXX") ||
+    { issue 記録先の準備 '作業フォルダーを作成できません。' '記録先の空き容量と書き込み権限を確認してください。'; return 1; }
   export TMPDIR="$work"
-  version=$(atctl --version) || { event 'atctl のバージョンを確認できません。' error; return 1; }
+  version=$(atctl --version) || { issue 実行環境の確認 'atctl のバージョンを確認できません。'; return 1; }
   run_id=$(/usr/bin/uuidgen) || return 1
-  detailed_event "プリセット $preset_file" "$task　準備中　$version" && review_plan || return 1
+  detailed_event "プリセット $preset_file" 準備中 "$task" "$version" && review_plan || return 1
   kill -0 "$awake_pid" 2>/dev/null ||
-    { event 'スリープ防止のための caffeinate が終了したため、USBの検出前に停止しました。' error; return 1; }
+    { issue 実行環境の確認 'スリープ防止のための caffeinate が終了したため、USBの検出前に停止しました。'; return 1; }
   select_device
 }
 init_site() {
@@ -366,32 +377,27 @@ init_site() {
     /usr/bin/uuidgen > "$work/site" && /bin/ln "$work/site" "$marker" || return 1
   fi
   uuid=$(<"$marker")
-  [[ $uuid =~ '^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$' ]] || { event '記録先の .onyx-site を読めません。別の記録先を指定してください。' error; return 1; }
+  [[ $uuid =~ '^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$' ]] || { issue 記録先の確認 '記録先の .onyx-site を読めません。' '別の記録先を指定してください。'; return 1; }
   site_json=$(printf '{"site_id":"%s","run_id":"%s","bus":%s,"address":%s,"interface":%s,"bulk_in":"%s","bulk_out":"%s"}' "$uuid" "$run_id" "$bus" "$address" "$at_interface" "$bulk_in" "$bulk_out" |
     /usr/bin/plutil -convert xml1 -o - - | /usr/bin/plutil -insert site_name -string "${output_dir:t}" -o - - | /usr/bin/plutil -convert json -o - -) || return 1
 }
 
 # Use the reviewed command, never unverified text from a reply or a preset ID.
 preset_error() {
-  event "$2（${commands_by_name[$1]}）。" error "${3:-}　マスク済みログ $output_dir/atctl/logs"
+  local state=失敗
+  [[ $1 == restart-modem || $1 == band-scan-quectel ]] && state=結果不明
+  event "$state" "${action:-$task}" "${commands_by_name[$1]}" &&
+    detail 状況 "$2" || return 1
+  if [[ -n ${3:-} ]]; then detail 対処 "$3" || return 1; fi
+  detail マスク済みログ "$output_dir/atctl/logs"
 }
 
 # Preserve the full JSON. Show atctl's notices as they arrive, separately from stdout.
 invoke() {
-  local preset=$1 timeout=$2 action=$3 expected=${commands_by_name[$1]:-} count chunk line i actual kind first_line
+  local preset=$1 timeout=$2 action=$3 context=${4:-} expected=${commands_by_name[$1]:-} count chunk line i actual kind first_line
   local -a flags rc
-  local activity=応答待ち
-  case $preset in
-    band-scan-quectel) activity=4G走査中 ;;
-    available-operators) activity=事業者一覧を照会中 ;;
-    restart-modem) activity=再起動の受付確認中 ;;
-    sim-pin-status|iccid) activity=SIMを確認中 ;;
-    modem-response|model) activity=モデムを確認中 ;;
-    dns-cache-quectel) activity=DNSキャッシュ設定を確認中 ;;
-    *) activity=4Gの準備中 ;;
-  esac
-  invoked_preset=''
-  [[ -n $expected ]] || { event '事前に照合していない操作を中止しました。' error; return 1; }
+  local activity="${action}の応答"
+  [[ -n $expected ]] || { issue 送信前の確認 '事前に照合していない操作を中止しました。'; return 1; }
   case ${approvals[$preset]} in
     allow-unknown) flags=(--yes --allow-unknown) ;;
     restart) [[ $mode == restart && ${restart_approved:-} == "$bus:$address" ]] || return 1
@@ -401,7 +407,7 @@ invoke() {
   esac
   # check_next_scan groups the matched replies after its short rechecks.
   if (( ! group_queries )); then
-    event "${action}（${expected}）。" || return 1
+    event 実行中 "$action" "${context:+$context　}$expected" || return 1
   fi
   reply_lines=() at_result='' at_rc=0
   timestamp || return 1
@@ -475,16 +481,16 @@ check_query() {
   return 1
 }
 identify_modem() {
-  check_query modem-response 'モデムの応答を確認します' '' 'モデムの応答を確認できません' &&
-    check_query model 'モデムの機種を確認します' '^(\+CGMM: *)?"?EG25(-G)?"?$' \
+  check_query modem-response 'モデム応答の確認' '' 'モデムの応答を確認できません' &&
+    check_query model '機種の確認' '^(\+CGMM: *)?"?EG25(-G)?"?$' \
       '機種をEG25-Gと照合できません' 'Onyxの接続を確認してください。' || return 1
   print -r -- "$bus $address $at_interface $bulk_in $bulk_out" > "$work/target" &&
     /bin/mv -f "$work/target" "$output_dir/.onyx-target" &&
-    event 'モデムの応答と機種を確認しました。' ok
+    event 確認済み モデム '応答正常・機種一致'
 }
 
 read_config() {
-  check_query band-scan-config-quectel "走査範囲を${1:-確認}します" \
+  check_query band-scan-config-quectel "走査範囲の${1:-確認}" \
     '^\+QOPSCFG: *"scancontrol", *[0-3], *0[xX][[:xdigit:]]+, *0[xX][[:xdigit:]]+, *0[xX][[:xdigit:]]+$' \
     '走査範囲を確認できません' || return 1
   local value=${reply_lines[1]:l}
@@ -496,26 +502,26 @@ read_config() {
   return 0
 }
 check_idle() {
-  check_query network-scan-mode-quectel "無線方式を${1:-確認}します" '^\+QCFG: *"nwscanmode", *0$' \
+  check_query network-scan-mode-quectel "無線方式の${1:-確認}" '^\+QCFG: *"nwscanmode", *0$' \
     '無線方式が自動（0）であることを確認できません' '無線方式の設定を確認してください。' &&
-  check_query serving-cell-quectel "待受状態を${1:-確認}します" '^\+QENG: *"servingcell", *"NOCONN"(,|$)' \
+  check_query serving-cell-quectel "待受状態の${1:-確認}" '^\+QENG: *"servingcell", *"NOCONN"(,|$)' \
     '待受状態を確認できません' '通信を終了し、登録が安定してから再開してください。'
 }
 prepare_lte() {
   local coverage=4G
   read_config && check_idle || return 1
   if [[ $current_mask =~ '^0x0*7ffffdf3fff$' ]]; then
-    event '走査範囲は4G全バンドに設定済みです。変更はありません。' || return 1
+    event 確認済み 走査範囲 '4G全バンドに設定済みです。変更はありません。' || return 1
   else
-    check_query band-scan-lte-quectel '走査範囲を4G全バンドに設定します' '' '走査範囲を設定できません' &&
+    check_query band-scan-lte-quectel '4G全バンドの設定' '' '走査範囲を設定できません' &&
       read_config 再確認 || return 1
     [[ -n $current_mask ]] || { preset_error band-scan-config-quectel '4Gの走査範囲を確認できません'; return 1; }
     check_idle 再確認 || return 1
   fi
-  check_query band-scan-rssi-on-quectel '4GセルのRSSI出力を有効にします' '' 'RSSI出力を設定できません' || return 1
+  check_query band-scan-rssi-on-quectel 'RSSI出力の設定' '' 'RSSI出力を設定できません' || return 1
   lte_mask=$current_mask
   [[ $lte_mask =~ '^0x0*7ffffdf3fff$' ]] && coverage=4G全バンド
-  detailed_event "scancontrol=2、LTE=$lte_mask、displayrssi=1" '測定準備完了' ok "　${coverage}・RSSI出力設定済み・待受中"
+  detailed_event "scancontrol=2、LTE=$lte_mask、displayrssi=1" 確認済み 測定準備 "${coverage}・RSSI有効・待受中"
 }
 check_next_scan() {
   local -i group_queries=1

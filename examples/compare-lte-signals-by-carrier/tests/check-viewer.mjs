@@ -2,44 +2,200 @@
 // The DOM below records the generated elements and Blobs. It does not test layout.
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import { access, readFile } from "node:fs/promises";
-import { basename } from "node:path";
+import { access, readdir, readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import vm from "node:vm";
 
 const root = new URL("../", import.meta.url);
 const html = await readFile(new URL("compare-lte-signals.html", root), "utf8");
 const [markup, script] = html.split(/<script>|<\/script>/);
+const favicon = markup.match(/<link rel="icon" [^>]*href="([^"]+)"/)?.[1];
+assert.equal(favicon, "./favicon.svg");
+const title = markup.match(/<h1>([\s\S]*?)<\/h1>/)[1].trim().replace(/>\s+</g, "><");
+assert.equal(title, `<img src="${favicon}" alt=""><span>4Gの電波をキャリア別に比較する</span>`);
+assert.match(markup, /img-src [^;]*\bfile:/);
+assert.match(await readFile(new URL(favicon, root), "utf8"), /<svg\b/);
+assert.doesNotMatch(markup, /id="count-points"/);
+const ids = [...markup.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+assert.equal(new Set(ids).size, ids.length);
+for (const [, targets] of markup.matchAll(/aria-(?:controls|labelledby|describedby)="([^"]+)"/g)) {
+  for (const target of targets.split(/\s+/)) assert.ok(ids.includes(target), target);
+}
+const order = ["drop-zone", "operator-hint", "no-records", "sample-help", "measurement-guide", "conditions", "comparison", "plots", "pair", "bands", "operators", "raw"];
+for (const [index, id] of order.entries()) assert.ok(ids.indexOf(id) > (index ? ids.indexOf(order[index - 1]) : -1));
+const heading = markup.match(/<table id="comparison"[\s\S]*?<thead[^>]*>([\s\S]*?)<\/thead>/)[1];
+assert.deepEqual([...heading.matchAll(/<th\b[^>]*>([^<]+)/g)].map(m => m[1]),
+  ["キャリア・PLMN", "観測回数", "強さの中央値", "最小値", "最大値", "品質の中央値"]);
 for (const [, href] of markup.matchAll(/href="(\.\.?\/[^"]+)"/g)) {
   await access(new URL(href, root));
 }
-// Read the guide independently of the result tables populated by the viewer.
-const guide = markup.match(/<details\b[^>]*\bid="preparation"[^>]*>([\s\S]*?)<\/details>/)[1];
-const commandTables = [...guide.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/g)];
-assert.equal(commandTables.length, 2);
+const selectors = ["ファイルを選択…", "フォルダーを選択…"];
+const picker = markup.match(/<div class="picker">([\s\S]*?)<\/div>/)[1];
+assert.deepEqual([...picker.matchAll(/<button type="button" id="(pick-\w+)"[^>]*>([^<]+)<\/button>/g)]
+  .map(([, id, label]) => [id, label]), [["pick-files", selectors[0]], ["pick-folder", selectors[1]]]);
+for (const control of picker.matchAll(/<button type="button" id="pick-\w+"[^>]*>/g)) {
+  assert.doesNotMatch(control[0], /hidden|tabindex="-1"|role="menuitem"/);
+}
+assert.match(markup, /<input id="json-files" type="file" multiple /);
+assert.match(markup, /<input id="json-folder" type="file" webkitdirectory /);
+// File choices and their descriptions belong to the drop area. Both
+// alternatives for people without records belong in a separate section.
+const start = markup.slice(markup.indexOf('id="drop-zone"'), markup.indexOf('id="conditions"'));
+assert.doesNotMatch(start, /<(?:details|summary)\b/);
+const drop = start.match(/^id="drop-zone"[^>]*>[\s\S]*?<\/div>\s*([\s\S]*?)<\/div>/)[0];
+assert.match(drop, /role="group"/);
+assert.match(drop, /aria-describedby="import-hint operator-hint"/);
+assert.match(drop, /id="import-hint"[^>]*>JSON形式・複数選択できます/);
+assert.match(drop, /id="operator-hint"[^>]*>SIMの事業者一覧も開くと、照会時に利用可能または登録中だったキャリアに絞れます。/);
+assert.doesNotMatch(drop, /sample-data|measurement-guide|no-records/);
+const help = start.match(/<section id="no-records" aria-labelledby="no-records-title">([\s\S]*?)<\/section>/)[1];
+assert.match(help, /<h2 id="no-records-title">測定記録がない場合<\/h2>/);
+const paths = help.split(/<h3>([^<]+)<\/h3>/);
+assert.deepEqual([paths[1], paths[3]], ["モデムなしで試す", "自分で測定する"]);
+assert.match(paths[2], /<p id="sample-help">付属の <code>sample-data<\/code> フォルダーを開きます。<\/p>/);
+assert.doesNotMatch(help, /operator-hint|事業者一覧|<button/);
+const allNetworks = markup.match(/<input\b[^>]*name="mode" value="all"[^>]*>([^<]+)/)[1];
+assert.ok(!start.includes(allNetworks));
+const [, guide, guideLabel] = paths[4].match(/(<a\b[^>]*\bid="measurement-guide"[^>]*>)([^<]*)<span aria-hidden="true">↗<\/span><\/a>/);
+assert.match(guide, /href="\.\/README-ja\.md"/);
+assert.doesNotMatch(guide, /hidden|tabindex="-1"/);
+assert.match(guide, /target="_blank"/);
+assert.match(guide, /rel="[^"]*\bnoopener\b/);
+assert.match(guide, /rel="[^"]*\bnoreferrer\b/);
+assert.equal(guideLabel, "Onyxで測定する手順（新しいタブで開きます）");
+
+// Inspect the declared colors in the offline page. Check the rendered
+// backgrounds, focus and responsive layout separately in a browser.
+const css = markup.match(/<style>([\s\S]*?)<\/style>/)[1];
+const palette = Object.fromEntries([...css.matchAll(/--([\w-]+):\s*#([\da-f]{6})\b/gi)]
+  .map(([, name, hex]) => [name, hex.toLowerCase()]));
+const {ink, celeste, accent, "accent-hover": hover, soft, tint, muted} = palette;
+assert.deepEqual([ink, celeste, accent, hover, tint, soft],
+  ["1e1d21", "34cdd7", "005f65", "023f43", "d7f8fa", "edfdfe"]);
+assert.match(picker, /id="pick-folder" class="primary"/);
+assert.equal(picker.match(/class="primary"/g).length, 1);
+assert.match(css, /body\{[^}]*border-top:[^}]*var\(--celeste\)/);
+assert.match(css, /button\.primary\{[^}]*background:var\(--celeste\);color:var\(--ink\)/);
+assert.match(css, /button,select,[^{]+\{[^}]*border:[^;}]*var\(--accent\)/);
+assert.match(css, /\.import-zone\{[^}]*background:var\(--soft\)/);
+assert.match(css, /\.trace\{[^}]*stroke:var\(--accent\)/);
+assert.match(css, /\.point\{[^}]*fill:var\(--accent\)/);
+assert.match(css, /:focus-visible\{outline:[^;}]+var\(--accent-hover\)/);
+
+// WCAG 2.2 sRGB relative luminance. Compare unrounded ratios.
+function luminance(hex) {
+  const [r, g, b] = hex.match(/../g).map(channel => {
+    const c = Number.parseInt(channel, 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contrast(foreground, background, minimum) {
+  const a = luminance(foreground), b = luminance(background);
+  const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  assert.ok(ratio >= minimum, `#${foreground} on #${background} has contrast ${ratio}, expected ${minimum} or higher`);
+}
+const white = "ffffff";
+for (const surface of [white, soft, tint]) {
+  for (const text of [ink, muted, accent]) contrast(text, surface, 4.5);
+  contrast(hover, surface, 3);
+}
+contrast(ink, celeste, 4.5);
+contrast(white, hover, 4.5);
+contrast(accent, celeste, 3);
+contrast(hover, celeste, 3);
+console.log("PASS declared Soracom palette and contrast for picker labels, borders, focus and chart marks");
+
+function checkGuidance(get, loaded) {
+  for (const id of ["intro", "drop-label", "import-hint", "operator-hint", "no-records"]) {
+    assert.equal(get(id).hidden, loaded, id);
+  }
+  assert.equal(get("drop-zone").getAttribute("aria-describedby"), loaded ? null : "import-hint operator-hint");
+  assert.equal(get("source-manager").hidden, !loaded);
+  assert.equal(get("files").hidden, !loaded);
+  assert.equal(get("drop-zone").classList.contains("compact"), loaded);
+}
+
+// Check the command groups in their respective README tables. The context
+// check and conditional activation are shared by all four traffic methods.
 const expectedGroups = [
   [["AT", "AT+CGMM"], ['AT+QOPSCFG="scancontrol"', 'AT+QCFG="nwscanmode"', 'AT+QENG="servingcell"'],
    ['AT+QOPSCFG="scancontrol",2'], ['AT+QOPSCFG="displayrssi",1'], ["AT+QOPS"],
    ["AT+CPIN?", "AT+QCCID"], ["AT+COPS=?"], ["AT+CFUN=1,1"]],
-  [["AT+QIACT?", "AT+QIACT=1"], ["AT+QPING"], ["AT+QNTP"],
-   ['AT+QICFG="dns/cache"', "AT+QIDNSGIP"], ["AT+QIOPEN", "AT+QISEND", "AT+QIRD", "AT+QICLOSE"]]
+  [["AT+QPING"], ["AT+QNTP"], ['AT+QICFG="dns/cache"', "AT+QIDNSGIP"],
+   ["AT+QIOPEN", "AT+QISEND", "AT+QIRD", "AT+QICLOSE"]]
 ];
-for (const [index, [, table]] of commandTables.entries()) {
-  assert.match(table, /<caption>[^<]+<\/caption>/);
-  assert.equal(table.match(/<th scope="col">/g)?.length, 3);
-  const rows = [...table.matchAll(/<tr><th scope="row">([^<]+)<\/th><td>(.*?)<\/td>/gs)];
-  assert.deepEqual(rows.map(([, , cell]) => [...cell.matchAll(/<code>([^<]+)<\/code>/g)].map(m => m[1])),
-    expectedGroups[index]);
-  if (index === 1) assert.deepEqual(rows.slice(1).map(m => m[1]), ["PING", "NTP", "DNS", "TCP"]);
-}
-for (const source of ["README.md", "README-ja.md", "compare-lte-signals.html"]) {
-  const content = source.endsWith(".html") ? guide : await readFile(new URL(source, root), "utf8");
-  for (const token of [...expectedGroups.flat(2), "--progress plain", "NO_COLOR=1", "--help",
-                        "collection-events.log", "atctl/logs/"]) {
-    const code = source.endsWith(".html") ? "<code>" + token + "</code>" : "`" + token + "`";
+for (const source of ["README.md", "README-ja.md"]) {
+  const content = await readFile(new URL(source, root), "utf8");
+  const sampleGuide = content.split(/^### 1\./m)[0];
+  for (const label of ["sample-data", "Alpha", allNetworks, "測定記録がない場合", "モデムなしで試す", "自分で測定する", "Onyxで測定する手順"]) {
+    assert.ok(sampleGuide.includes(label), source + " missing " + label);
+  }
+  for (const [, href] of content.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
+    const target = new URL(href, root);
+    if (target.protocol === "file:") await access(target);
+  }
+  // A series must be possible directly after the shared two-line setup.
+  const steps = content.split(/^### (?=\d+\. )/m).slice(1);
+  assert.deepEqual(steps.map(s => Number.parseInt(s, 10)), [1, 2, 3, 4, 5], source);
+  const [prepare, setup, choose, operators, view] = steps;
+  if (source === "README-ja.md") assert.match(prepare, /^1\. Macとモデムを準備する\r?\n/);
+  assert.match(prepare, /^atctl devices$/m, source);
+  assert.match(setup, /^records="\$PWD\/\.\.\/measurements\/site-a"\r?\ncd examples\/compare-lte-signals-by-carrier\r?\n```/m, source);
+  assert.doesNotMatch(prepare + setup, /^\.\/record-/m, source);
+  const [methods, single, series] = choose.split(/^#### /m);
+  assert.match(single, /^\.\/record-lte-signals --output-dir "\$records"$/m, source);
+  assert.match(series.replace(/\\\r?\n/g, "").replace(/[ \t]+/g, " "),
+    /^\.\/record-lte-signals --output-dir "\$records" --interval-seconds [1-9]\d* --duration-seconds [1-9]\d*$/m, source);
+  assert.doesNotMatch(series, /^\.\/record-lte-signals --output-dir "\$records"$/m, source);
+  const anchor = section => "(#" + section.split(/\r?\n/)[0].toLowerCase().replace(".", "").replaceAll(" ", "-") + ")";
+  for (const method of [single, series]) {
+    assert.ok(methods.includes(anchor(method)), source + " missing measurement choice");
+    assert.ok(method.includes(anchor(setup)) && method.includes(anchor(view)), source + " missing setup or results link");
+  }
+  assert.match(operators, /^4\..*(?:任意|optional)/, source);
+  assert.match(operators, /^\.\/record-operator-list --output-dir "\$records"$/m, source);
+  const opening = view.split(/^## /m)[0];
+  for (const label of ["compare-lte-signals.html", "記録を管理", "すべて外す", "測定記録", "事業者一覧", selectors[1]]) {
+    assert.ok(opening.includes(label), source + " missing import instruction " + label);
+  }
+  const commandTables = content.split(/\r?\n\r?\n/)
+    .filter(block => /^\|[^|\n]+\|[^|\n]*AT(?:コマンド| commands)/.test(block));
+  assert.equal(commandTables.length, expectedGroups.length, source);
+  for (const [index, table] of commandTables.entries()) {
+    const rows = table.split(/\r?\n/).slice(2)
+      .map(line => line.split("|").slice(1, -1).map(cell => cell.trim()));
+    assert.ok(rows.every(row => row.length === 3 && row.every(Boolean)), source);
+    const commands = rows.map(row => [...row[1].matchAll(/`([^`]+)`/g)].map(m => m[1]));
+    assert.deepEqual(commands, expectedGroups[index], source);
+    if (index === 1) assert.deepEqual(rows.map(row => row[0]), ["PING", "NTP", "DNS", "TCP"]);
+  }
+  for (const label of selectors) assert.ok(content.includes(label), source + " missing " + label);
+  for (const token of ["AT+QIACT?", "AT+QIACT=1", "--progress auto", "--progress plain", "NO_COLOR=1", "--help",
+                       "--scan-after-send", "--ping-interval-seconds", "--ntp-interval-seconds",
+                       "--dns-interval-seconds", "--tcp-interval-seconds", "collection-events.log", "atctl/logs/",
+                       "records=", "atctl devices --all-usb", "y", "yes", "n", "no"]) {
+    const code = "`" + token + "`";
     assert.ok(content.includes(code), source + " missing " + code);
   }
+  const examples = [...content.matchAll(/^```zsh\r?\n([\s\S]*?)\r?\n```/gm)].map(m => m[1]);
+  const timing = examples.find(example => example.startsWith("read 'interval?"));
+  assert.ok(timing, source + " missing interactive timing example");
+  const lines = timing.split(/\r?\n/);
+  assert.match(lines[0], /^read 'interval\?.+'$/);
+  assert.match(lines[1], /^read 'duration\?.+'$/);
+  assert.equal(lines[2], './record-lte-signals --output-dir "$records" --interval-seconds "$interval" --duration-seconds "$duration"');
+  for (const state of ["準備中", "情報", "実行中", "入力待ち", "待機中", "確認済み", "成功", "完了", "取消", "停止", "注意", "欠測", "未実行", "失敗", "結果不明"]) {
+    assert.ok(content.includes("[" + state + "]"), source + " missing " + state);
+  }
+  for (const result of ["[実行中]    電波測定", "[成功]      電波測定", "[完了]      単発測定",
+                        "通信結果", "再起動手順", "[y/N]"]) {
+    assert.ok(content.includes(result), source + " missing " + result);
+  }
+  assert.match(content, /実行.{0,25}成功.{0,20}失敗.{0,20}結果不明/);
+  assert.doesNotMatch(content, /電波測定成功|走査範囲を再確認します（|TCP確認応答を受信しました/);
 }
-console.log("PASS guide command tables, progress controls and both READMEs");
+console.log("PASS grouped import hints, separate sample and recording paths, local guide and both READMEs");
 const samples = await Promise.all(
   ["lte-scan-01.json", "lte-scan-02.json", "operator-scan-01.json"].map(async name =>
     new File([await readFile(new URL("sample-data/" + name, root))], name))
@@ -55,7 +211,12 @@ class Element {
   className = "";
   classList = {
     contains: name => this.className.split(" ").includes(name),
-    toggle: (name, enabled) => { this.className = enabled ? name : ""; }
+    toggle: (name, enabled) => {
+      const classes = new Set(this.className.split(" ").filter(Boolean));
+      if (enabled) classes.add(name);
+      else classes.delete(name);
+      this.className = [...classes].join(" ");
+    }
   };
   constructor(tag, text = "") { this.tag = tag; this.text = String(text); }
   set textContent(value) { this.text = String(value); this.children = []; }
@@ -68,11 +229,13 @@ class Element {
     }
   }
   replaceChildren(...nodes) { this.textContent = ""; this.append(...nodes); }
+  getAttribute(k) { return this.attrs[k] ?? null; }
   setAttribute(k, v) { this.attrs[k] = String(v); if (k === "class") this.className = v; }
   removeAttribute(k) { delete this.attrs[k]; }
   addEventListener(k, fn) { this.events[k] = fn; }
   cloneNode() { return new Element(this.tag, this.textContent); }
-  focus() {}
+  focus() { this.focused = true; }
+  scrollIntoView() {}
   remove() {}
   click() { this.onclick?.(); }
 }
@@ -93,19 +256,22 @@ function openViewer() {
   }
   for (const [tag, type, id] of markup.matchAll(/<([a-z0-9-]+)\b[^<>]*?\bid="([^"]+)"[^<>]*>/g)) {
     const node = createElement(type);
-    node.hidden = /\bhidden\b/.test(tag);
+    node.hidden = /\shidden\b/.test(tag);
+    node.className = tag.match(/class="([^"]*)"/)?.[1] ?? "";
+    for (const [, name, value] of tag.matchAll(/\s(aria-[\w-]+)="([^"]*)"/g)) node.setAttribute(name, value);
     ids.set(id, node);
   }
   for (const [, value] of markup.matchAll(/type="radio" name="mode" value="(\w+)"/g)) {
     radios.set(value, { value });
   }
+  const events = {};
   const document = {
     getElementById: get, createElement, body: createElement("body"),
     createElementNS: (_, tag) => createElement(tag),
     createDocumentFragment: () => createElement("#fragment"),
     createTextNode: text => new Element("#text", text),
     querySelector: selector => radios.get(selector.match(/value="(\w+)"/)[1]),
-    addEventListener() {}
+    addEventListener(name, fn) { events[name] = fn; }
   };
   const context = vm.createContext({
     document, Blob, TextEncoder, crypto: webcrypto, setTimeout() {},
@@ -117,22 +283,30 @@ function openViewer() {
   vm.runInContext(script, context, { filename: "compare-lte-signals.html" });
   const wait = () => vm.runInContext("pending", context);
   async function pick(files, folder = false) {
-    get("open-picker").click();
+    const opened = [];
+    for (const type of ["files", "folder"]) get("json-" + type).onclick = () => opened.push(type);
     get(folder ? "pick-folder" : "pick-files").click();
+    assert.deepEqual(opened, [folder ? "folder" : "files"]);
     const input = get(folder ? "json-folder" : "json-files");
     input.files = files;
+    input.value = "selected";
     input.onchange();
+    assert.equal(input.value, "");
     await wait();
   }
-  async function drop(entries) {
-    const items = entries.map(entry => ({
-      kind: "file", webkitGetAsEntry: () => entry, getAsFile: () => null
-    }));
-    const event = { preventDefault() {}, dataTransfer: { types: ["Files"], items } };
-    get("drop-zone").events.dragenter(event);
-    assert.match(get("drop-label").textContent, /ここで離す/);
-    get("drop-zone").events.drop(event);
+  const drop = entries => dropItems(entries.map(entry => ({
+    kind: "file", webkitGetAsEntry: () => entry, getAsFile: () => null
+  })));
+  async function dropItems(items, files = []) {
+    const event = { target: get("plots"), preventDefault() {}, dataTransfer: { types: ["Files"], items, files } };
+    events.dragenter(event);
+    assert.equal(get("drop-overlay").hidden, false);
+    events.dragover(event);
+    assert.equal(event.dataTransfer.dropEffect, "copy");
+    events.drop(event);
+    assert.equal(get("drop-overlay").hidden, true);
     await wait();
+    assert.equal(get("drop-zone").attrs["aria-busy"], undefined);
   }
   const mode = key => get("modes").onchange({ target: radios.get(key) });
   const rows = key => get(key).tBodies[0].children.length;
@@ -142,21 +316,44 @@ function openViewer() {
       name === "trace" ? (node.attrs.d.match(/L/g) || []).length : 1;
     return own + node.children.reduce((sum, child) => sum + count(child, name), 0);
   };
-  const counts = () => [
-    rows("comparison"), count(get("plots"), "sample"), count(get("plots"), "trace"),
-    rows("raw"), rows("bands"), rows("operators")
-  ];
+  const counts = () => {
+    const plots = get("plots");
+    const figures = plots.children.filter(child => child.tag === "figure");
+    assert.doesNotMatch(get("announce").textContent, /\d+\s*点/);
+    if (figures.length) assert.equal(figures.length, rows("comparison"));
+    for (const [i, figure] of figures.entries()) {
+      const cells = get("comparison").tBodies[0].children[i].children;
+      const [caption] = figure.children;
+      assert.equal(cells.length, 6);
+      const [observed, successful] = cells[1].children[1].textContent.split(" / ");
+      assert.equal(caption.tag, "figcaption");
+      assert.equal(caption.textContent, cells[0].textContent + "観測 " + observed + "/" + successful + "回");
+      assert.equal(count(figure, "sample"), Number(observed));
+    }
+    return [
+      rows("comparison"), count(plots, "sample"), count(plots, "trace"),
+      rows("raw"), rows("bands"), rows("operators")
+    ];
+  };
+  function saveCount(table) {
+    const [counter] = get(table + "-exports").children;
+    assert.equal(counter.id, get(table + "-exports").attrs["aria-describedby"]);
+    assert.match(counter.textContent, /^保存対象 \d+行$/);
+    return Number(counter.textContent.match(/\d+/)[0]);
+  }
   async function save(table, format) {
     const buttons = get(table + "-exports").children;
     const label = format.toUpperCase() + "で保存";
-    const button = buttons.find(b => b.textContent === label);
+    const button = buttons.find(b => b.textContent === format.toUpperCase());
     assert.ok(button?.attrs["aria-label"].includes(label));
     download = null;
     button.click();
     assert.equal(download.download, filenames[table] + "." + format);
-    return download.href.text();
+    const text = await download.href.text();
+    if (format === "json") assert.equal(JSON.parse(text)[table].length, saveCount(table));
+    return text;
   }
-  return { get, pick, drop, mode, counts, save };
+  return { get, pick, drop, dropItems, mode, counts, save, saveCount, events };
 }
 
 const filenames = {
@@ -175,14 +372,56 @@ function directory(files) {
   };
 }
 
+const fileHandle = file => ({ kind: "file", name: file.name, getFile: async () => file });
+const folderHandle = (name, children) => ({
+  kind: "directory", name, async *values() { yield* children; }
+});
+const encodingError = new DOMException(
+  "A URI supplied to the API was malformed, or the resulting Data URL has exceeded the URL length limitations for Data URLs.",
+  "EncodingError"
+);
+const brokenEntry = {
+  name: "sample-data", isDirectory: true,
+  createReader: () => ({ readEntries: (_, fail) => fail(encodingError) })
+};
+async function dropHandles(page, handles) {
+  // Browser drop items are only accessible until the handler returns.
+  let requested = 0;
+  const pending = page.dropItems(handles.map(handle => ({
+    kind: "file",
+    getAsFileSystemHandle() { requested++; return Promise.resolve(handle); },
+    webkitGetAsEntry: () => brokenEntry,
+    getAsFile: () => null
+  })));
+  assert.equal(requested, handles.length);
+  await pending;
+}
+
+const pickedFolder = (files, name) => files.map(file => ({
+  name: file.name, text: () => file.text(), webkitRelativePath: name + "/" + file.name
+}));
 const imports = {
   files: p => p.pick(samples),
-  folder: p => p.pick(samples.map(f => ({
-    name: f.name, text: () => f.text(), webkitRelativePath: "sample-data/" + f.name
-  })), true),
+  folder: p => p.pick(pickedFolder(samples, "sample-data"), true),
   droppedFiles: p => p.drop(samples.map(entry)),
   droppedFolder: p => p.drop([directory(samples)]),
-  mixed: p => p.drop([entry(samples[2]), directory(samples.slice(0, 2))])
+  mixed: p => p.drop([entry(samples[2]), directory(samples.slice(0, 2))]),
+  handles: p => dropHandles(p, [folderHandle("sample-data", samples.map(fileHandle))]),
+  nested: p => dropHandles(p, [
+    fileHandle(samples[2]),
+    folderHandle("記録 一式", [
+      folderHandle("2026-01-15", samples.slice(0, 2).map(fileHandle)),
+      { kind: "file", name: "collection-events.log", getFile: () => assert.fail("opened a log") }
+    ])
+  ]),
+  failedHandle: p => p.dropItems([
+    { kind: "file", getAsFileSystemHandle: () => Promise.reject(encodingError), webkitGetAsEntry: () => directory(samples) }
+  ]),
+  plainItems: p => p.dropItems(samples.map(file => ({
+    kind: "file", getAsFileSystemHandle: async () => null,
+    webkitGetAsEntry() { throw encodingError; }, getAsFile: () => file
+  }))),
+  filesOnly: p => p.dropItems([], samples)
 };
 const modes = {
   // Networks, chart points, traces, cells, network/band pairs, operator rows.
@@ -191,37 +430,146 @@ const modes = {
   all: [3, 6, 3, 8, 4, 2]
 };
 
-// The collector suite supplies two freshly recorded scans and an operator
-// query from the same site. Keep the generated times, IDs and replies intact.
 const recorded = process.argv.slice(2);
+// Compare a saved day locally without printing any records or identifiers.
+if (recorded.length === 1) {
+  const dir = recorded[0], name = basename(dir);
+  const names = (await readdir(dir)).filter(n => n.toLowerCase().endsWith(".json")).sort();
+  const files = await Promise.all(names.map(async n => new File([await readFile(join(dir, n))], n)));
+  assert.ok(files.length, "No JSON files in the recording folder");
+  const pages = [openViewer(), openViewer(), openViewer()];
+  await pages[0].pick(files);
+  await pages[1].pick(pickedFolder(files, name), true);
+  await dropHandles(pages[2], [folderHandle(name, files.map(fileHandle))]);
+  for (const p of pages) {
+    checkGuidance(p.get, true);
+    assert.ok(!p.get("message").textContent, "Import warning");
+    assert.equal(p.get("source-select").children.length, files.length);
+  }
+  for (const mode of Object.keys(modes)) {
+    for (const p of pages) {
+      p.mode(mode);
+      const power = p.counts();
+      p.get("metric").onchange({ target: { value: "quality" } });
+      assert.deepEqual(p.counts(), power);
+      p.get("metric").onchange({ target: { value: "power" } });
+    }
+    for (const p of pages.slice(1)) assert.deepEqual(p.counts(), pages[0].counts());
+    for (const table of Object.keys(filenames)) {
+      for (const format of ["json", "csv", "tsv"]) {
+        const reports = await Promise.all(pages.map(p => p.save(table, format)));
+        assert.ok(reports.every(r => r === reports[0]), mode + " " + table + " " + format + " differs by import path");
+      }
+    }
+    const view = JSON.parse(await pages[0].save("comparison", "json"));
+    const cells = JSON.parse(await pages[0].save("cells", "json")).cells;
+    const isZero = r => r.rsrp_dbm === 0 && r.rsrq_db === 0 && r.rssi_dbm === 0;
+    const zeros = cells.filter(r => r.status === "ok" && isZero(r));
+    for (const p of pages) {
+      assert.equal(p.get("exclusion-notice").hidden, zeros.length === 0);
+      assert.equal(p.saveCount("cells"), cells.length);
+      if (!zeros.length) continue;
+      p.get("exclusion-count").click();
+      assert.equal(p.get("show-excluded").hidden, true);
+      assert.equal(p.saveCount("cells"), zeros.length);
+      assert.ok(p.get("raw").tBodies[0].children.every(r => r.children.length === 18));
+      const selected = JSON.parse(await p.save("cells", "json")).cells;
+      assert.ok(JSON.stringify(selected) === JSON.stringify(zeros), "Incorrect affected rows");
+      p.get("clear-raw").click();
+      assert.equal(JSON.parse(await p.save("cells", "json")).cells.length, cells.length);
+    }
+    // Recompute the per-scan maxima independently of the comparison UI.
+    const peaksByNetwork = new Map();
+    for (const {plmn} of view.comparison) {
+      const peaks = new Map();
+      for (const r of cells) {
+        if (r.plmn !== plmn || r.status !== "ok" || r.cba !== 0 || isZero(r)) continue;
+        peaks.set(r.cycle, Math.max(peaks.get(r.cycle) ?? -Infinity, r.rsrp_dbm));
+      }
+      peaksByNetwork.set(plmn, peaks);
+      const values = [...peaks.values()].sort((a, b) => a - b);
+      const mid = Math.floor(values.length / 2);
+      const median = !values.length ? null : values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+      const row = view.comparison.find(r => r.plmn === plmn);
+      assert.deepEqual([row.observed_scans, row.rsrp_min_dbm, row.rsrp_median_dbm, row.rsrp_max_dbm],
+        [values.length, values[0] ?? null, median, values.at(-1) ?? null]);
+    }
+    for (const p of pages) {
+      for (const [index, network] of view.comparison.entries()) {
+        const row = p.get("comparison").tBodies[0].children[index];
+        assert.ok(row.dataset.plmn === network.plmn);
+        for (const [i, key] of ["rsrp_median_dbm", "rsrp_min_dbm", "rsrp_max_dbm", "rsrq_median_db"].entries()) {
+          const value = network[key];
+          if (value !== null) assert.ok(row.children[i + 2].children[1].textContent === String(value).replace("-", "−"), key);
+        }
+      }
+      if (p.get("pair").hidden) continue;
+      p.get("pair").open = true;
+      p.get("pair").ontoggle();
+      const left = peaksByNetwork.get(p.get("first-code").value);
+      const right = peaksByNetwork.get(p.get("second-code").value);
+      const expected = [0, 0, 0];
+      for (const [cycle, power] of left) {
+        if (right.has(cycle)) expected[1 - Math.sign(power - right.get(cycle))]++;
+      }
+      if (expected.some(Boolean)) {
+        const summary = p.get("pair-tables").textContent;
+        assert.ok(summary.includes("強さ（RSRP）" + expected.map(n => n + "回").join("")), "shared scan counts");
+      } else assert.equal(p.get("pair-tables").textContent, "");
+    }
+    console.log("PASS", mode, files.length, "files,", view.coverage.normal_scans, "scans,",
+      view.comparison.length, "networks,", cells.length, "cells,", zeros.length, "excluded rows,",
+      [...new Set(view.comparison.map(row => row.observed_scans))].join("/"), "observations per network");
+  }
+  process.exit(0);
+}
+// Two regular scans, optionally one post-send scan, and an operator query.
 if (recorded.length) {
-  assert.equal(recorded.length, 3);
+  assert.ok(recorded.length === 3 || recorded.length === 4);
+  const scanCount = recorded.length - 1;
   const page = openViewer();
   const files = await Promise.all(recorded.map(async path =>
     new File([await readFile(path)], basename(path))));
   await page.pick(files);
+  checkGuidance(page.get, true);
   assert.equal(page.get("message").textContent, "");
-  assert.deepEqual(page.counts(), modes.eligible);
-  for (const [mode, counts] of Object.entries(modes)) {
+  assert.equal(page.get("coverage").textContent, "測定成功 "+scanCount+"回　欠測 0回　失敗 0回　未実行 0回　結果不明 0回");
+  const expected = scanCount === 3 ? {
+    eligible: [1, 3, 2, 6, 2, 2], listed: [2, 6, 4, 9, 3, 2], all: [3, 9, 6, 12, 4, 2]
+  } : modes;
+  assert.deepEqual(page.counts(), expected.eligible);
+  for (const [mode, counts] of Object.entries(expected)) {
     page.mode(mode);
     assert.deepEqual(page.counts(), counts, "collected records, " + mode);
   }
   const { comparison } = JSON.parse(await page.save("comparison", "json"));
   assert.deepEqual(comparison.map(row => [row.plmn, row.rsrp_median_dbm]),
-    [["00102", -75], ["00101", -86], ["00103", -100]]);
+    scanCount === 3 ? [["00102", -76], ["00101", -88], ["00103", -99]] :
+      [["00102", -75], ["00101", -86], ["00103", -100]]);
   console.log("PASS collected scans and operator list in the viewer");
   process.exit(0);
+}
+
+// Synthetic tables have no field containing a separator, quote or newline.
+async function checkDelimitedExports(page, table, rows) {
+  const expected = [Object.keys(rows[0]), ...rows.map(Object.values)];
+  for (const [format, sep] of [["csv", ","], ["tsv", "\t"]]) {
+    assert.equal(await page.save(table, format), expected.map(row => row.join(sep)).join("\r\n") + "\r\n");
+  }
 }
 
 const reference = new Map();
 for (const [via, load] of Object.entries(imports)) {
   const p = openViewer();
+  checkGuidance(p.get, false);
   await load(p);
+  checkGuidance(p.get, true);
   assert.equal(p.get("message").textContent, "");
   assert.deepEqual(p.counts(), modes.eligible, "initial filter via " + via);
   for (const [mode, counts] of Object.entries(modes)) {
     p.mode(mode);
     assert.deepEqual(p.counts(), counts, mode + " via " + via);
+    assert.equal(p.get("exclusion-notice").hidden, true);
     for (const [table, length] of Object.entries({
       comparison: counts[0], cells: counts[3], bands: counts[4], operators: counts[5]
     })) {
@@ -231,12 +579,7 @@ for (const [via, load] of Object.entries(imports)) {
       const key = mode + "/" + table;
       if (!reference.has(key)) reference.set(key, json);
       assert.deepEqual(json, reference.get(key), key + " via " + via);
-      // The three synthetic files contain no separator or newline in any field.
-      for (const [format, sep] of [["csv", ","], ["tsv", "\t"]]) {
-        const text = await p.save(table, format);
-        const expected = [Object.keys(rows[0]), ...rows.map(Object.values)];
-        assert.equal(text, expected.map(row => row.join(sep)).join("\r\n") + "\r\n");
-      }
+      await checkDelimitedExports(p, table, rows);
     }
   }
   console.log("PASS", via, "3 filters, 4 tables, CSV / TSV / JSON");
@@ -251,14 +594,436 @@ assert.deepEqual(reference.get("eligible/operators").operators.map(
 assert.deepEqual(reference.get("eligible/cells").cells.map(
   r => r.rssi_dbm), [-59, -66, -61, -66]);
 
+const recovery = openViewer();
+const malformed = new File(["{"], "broken.json");
+await recovery.pick([malformed]);
+checkGuidance(recovery.get, false);
+assert.match(recovery.get("message").textContent, /broken\.json.*JSONの内容.*ファイルを選択…/);
+await recovery.drop([brokenEntry]);
+checkGuidance(recovery.get, false);
+assert.match(recovery.get("message").textContent, /sample-data.*フォルダーを選択…/);
+assert.doesNotMatch(recovery.get("message").textContent, /URI|Data URL/);
+assert.equal(recovery.get("source-manager").hidden, true);
+await dropHandles(recovery, [
+  folderHandle("folder", [
+    fileHandle(samples[0]),
+    { kind: "file", name: "bad.JSON", getFile() { throw encodingError; } }
+  ])
+]);
+assert.match(recovery.get("message").textContent, /folder\/bad\.JSON.*ファイルを追加…/);
+assert.equal(recovery.get("source-select").children.length, 1);
+checkGuidance(recovery.get, true);
+await recovery.pick(samples, true);
+assert.equal(recovery.get("message").hidden, true);
+assert.deepEqual(recovery.counts(), modes.eligible);
+await recovery.pick([], true);
+checkGuidance(recovery.get, true);
+assert.deepEqual(recovery.counts(), modes.eligible);
+await dropHandles(recovery, [
+  { kind: "directory", name: "unreadable", values() { throw encodingError; } },
+  fileHandle(samples[0])
+]);
+assert.match(recovery.get("message").textContent, /unreadable.*フォルダーを追加…/);
+assert.deepEqual(recovery.counts(), modes.eligible);
+checkGuidance(recovery.get, true);
+recovery.get("clear-sources").click();
+assert.ok(recovery.get("pick-folder").focused);
+checkGuidance(recovery.get, false);
+await recovery.pick(samples, true);
+assert.deepEqual(recovery.counts(), modes.eligible);
+recovery.mode("listed");
+recovery.get("raw-code").value = "00101";
+recovery.get("raw-code").onchange();
+const beforeFailure = await recovery.save("comparison", "json");
+const selectedCells = await recovery.save("cells", "json");
+assert.equal(recovery.saveCount("cells"), 4);
+await recovery.pick([malformed]);
+checkGuidance(recovery.get, true);
+assert.match(recovery.get("message").textContent, /broken\.json.*JSONの内容.*ファイルを追加…/);
+assert.equal(recovery.get("raw-code").value, "00101");
+assert.equal(await recovery.save("comparison", "json"), beforeFailure);
+assert.equal(await recovery.save("cells", "json"), selectedCells);
+recovery.get("clear-raw").click();
+assert.deepEqual(recovery.counts(), modes.listed);
+recovery.get("clear-sources").click();
+assert.ok(recovery.get("pick-files").focused);
+checkGuidance(recovery.get, false);
+assert.equal(recovery.get("message").hidden, true);
+console.log("PASS initial and additional import errors, retained comparison, reselect, cancel, partial import and clear");
+
 const original = JSON.parse(await samples[0].text());
 const asFile = record => new File([JSON.stringify(record)], "test.json");
+// An unsuccessful addition must not hide a warning about records still open.
+const conflict = openViewer();
+await conflict.pick([samples[0], asFile({...original, finished_at:"2026-01-15T09:00:26.000+09:00"})]);
+const conflictMessage = conflict.get("message").textContent;
+assert.match(conflictMessage, /同じ開始時刻/);
+await conflict.pick([malformed]);
+checkGuidance(conflict.get, true);
+assert.ok(conflict.get("message").textContent.includes(conflictMessage));
+assert.match(conflict.get("message").textContent, /broken\.json.*ファイルを追加…/);
+conflict.get("clear-sources").click();
+assert.equal(conflict.get("message").hidden, true);
+
+const task = openViewer();
+const ui = task.get;
+const plain = { dataTransfer: {types: ["text/plain"]}, preventDefault() { assert.fail("intercepted text"); } };
+task.events.dragenter(plain);
+task.events.dragover(plain);
+task.events.drop(plain);
+assert.equal(ui("drop-overlay").hidden, true);
+const fileDrag = { dataTransfer: {types: ["Files"]}, preventDefault() {} };
+task.events.dragenter(fileDrag);
+task.events.dragenter(fileDrag);
+task.events.dragleave(fileDrag);
+assert.equal(ui("drop-overlay").hidden, false);
+task.events.dragend();
+assert.equal(ui("drop-overlay").hidden, true);
+await task.pick([samples[2]]);
+checkGuidance(ui, true);
+assert.match(ui("files").textContent, /測定記録を追加してください/);
+assert.equal(ui("pick-files").textContent, "ファイルを追加…");
+assert.equal(ui("pick-folder").textContent, "フォルダーを追加…");
+assert.equal(ui("viewer").hidden, true);
+assert.equal(ui("raw-section").hidden, true);
+assert.equal(ui("operator-details").open, true);
+assert.equal(task.saveCount("operators"), 2);
+assert.equal(JSON.parse(await task.save("operators", "json")).operators.length, 2);
+await task.drop([directory(samples.slice(0, 2))]);
+checkGuidance(ui, true);
+assert.deepEqual(task.counts(), modes.eligible);
+assert.equal(ui("decision").hidden, true);
+assert.equal(ui("pair").hidden, true);
+assert.match(ui("snapshot").textContent, /09:09:00/);
+assert.equal(ui("exclusion-count").hidden, true);
+assert.equal(ui("raw").tHead.children[0].children.length, 18);
+ui("open-operators").click();
+assert.ok(ui("operator-summary").focused);
+ui("back-conditions").click();
+assert.ok(ui("open-operators").focused);
+task.mode("listed");
+assert.equal(ui("pair").hidden, false);
+ui("pair").open = true;
+ui("pair").ontoggle();
+assert.match(ui("pair-tables").textContent, /Beta（00102）.*Alpha（00101）/);
+assert.match(ui("pair-tables").textContent, /強さ（RSRP）2回0回0回/);
+assert.match(ui("pair-times").textContent, /09:00:25−74−84Beta（00102）　10 dB/);
+assert.match(ui("pair-times").textContent, /品質（RSRQ）/);
+ui("second-code").value = "00102";
+ui("second-code").onchange({target: ui("second-code")});
+assert.match(ui("pair-result").textContent, /異なる2つ/);
+assert.equal(ui("pair-times").textContent, "");
+ui("second-code").value = "00101";
+ui("second-code").onchange({target: ui("second-code")});
+ui("band-code").value = "00101";
+ui("band-code").onchange();
+assert.equal(task.saveCount("bands"), 2);
+const alphaBands = reference.get("eligible/bands").bands;
+assert.deepEqual(JSON.parse(await task.save("bands", "json")).bands, alphaBands);
+await checkDelimitedExports(task, "bands", alphaBands);
+assert.equal(task.saveCount("comparison"), 2);
+assert.equal(task.saveCount("cells"), 6);
+const mark = ui("plots").children[0].children[1].children.find(c => c.className === "sample");
+assert.equal(mark.attrs.tabindex, "0");
+for (const key of ["Enter", " "]) {
+  let handled = false;
+  mark.events.keydown({key, preventDefault() { handled = true; }});
+  assert.ok(handled && ui("raw-title").focused);
+  assert.equal(ui("raw-code").value, "00102");
+  assert.equal(task.saveCount("cells"), 1);
+  ui("back-comparison").click();
+  assert.ok(mark.focused);
+}
+ui("network-stats").tBodies[0].children[1].children[1].children[0].click();
+assert.equal(ui("raw-code").value, "00101");
+assert.equal(task.saveCount("cells"), 2);
+ui("date-from").value = "2027-01-01";
+ui("date-from").events.change();
+checkGuidance(ui, true);
+assert.equal(task.saveCount("cells"), 0);
+assert.match(ui("decision").textContent, /期間・時間帯/);
+ui("date-to").value = "2026-01-01";
+ui("date-to").events.change();
+assert.ok(ui("comparison-exports").disabled && ui("bands-exports").disabled && ui("cells-exports").disabled);
+assert.equal(ui("operators-exports").disabled, false);
+ui("reset-conditions").click();
+assert.deepEqual(task.counts(), modes.eligible);
+assert.equal(ui("band-code").value, "");
+assert.equal(ui("date-from").value, "");
+assert.equal(ui("raw-code").value, "");
+ui("source-manager").click();
+assert.equal(ui("source-manager").attrs["aria-expanded"], "true");
+assert.equal(ui("source-tools").hidden, false);
+ui("clear-sources").click();
+checkGuidance(ui, false);
+assert.ok(ui("source-tools").hidden && ui("records").hidden && ui("conditions").hidden);
+assert.equal(ui("pick-files").textContent, selectors[0]);
+await task.pick([samples[0]]);
+checkGuidance(ui, true);
+assert.match(ui("files").textContent, /測定記録 1件.*事業者一覧 0件/);
+assert.match(ui("snapshot").textContent, /事業者一覧のJSONを追加/);
+ui("source-manager").click();
+ui("remove-source").click();
+checkGuidance(ui, false);
+console.log("PASS full-page drop, import controls, comparison details, return focus, filters and save ranges");
+
+const multi = openViewer();
+const secondList = JSON.parse(await samples[2].text());
+secondList.checked_at = "2026-01-15T09:16:00.000+09:00";
+await multi.pick([...samples, asFile(secondList)]);
+assert.deepEqual(multi.counts().slice(0, 4), modes.all.slice(0, 4));
+assert.ok(multi.get("modes").hidden);
+const source = multi.get("snapshot-select");
+source.value = source.children[1].value;
+source.onchange({target: source});
+assert.deepEqual(multi.counts(), modes.eligible);
+const inspect = multi.get("operator-select");
+assert.equal(inspect.value, source.value);
+inspect.value = source.children[2].value;
+inspect.onchange();
+assert.notEqual(inspect.value, source.value);
+assert.match(multi.get("operator-source").textContent, /表示のみ/);
+const selectedList = JSON.parse(await multi.save("comparison", "json")).conditions.operator_list;
+assert.equal(selectedList.id, source.value);
+assert.notEqual(JSON.parse(await multi.save("operators", "json")).operators[0].checked_at, selectedList.checked_at);
+const inspectedList = inspect.value;
+await multi.drop([brokenEntry]);
+assert.equal(inspect.value, inspectedList);
+assert.equal(source.value, selectedList.id);
+multi.get("open-operators").click();
+assert.equal(inspect.value, source.value);
+multi.get("reset-conditions").click();
+assert.equal(source.value, "");
+assert.equal(multi.get("modes").hidden, true);
+assert.equal(JSON.parse(await multi.save("comparison", "json")).conditions.operator_list, null);
+const another = structuredClone(original);
+another.context.site_id = "another-site";
+another.context.site_name = "Sample B";
+await multi.pick([asFile(another)]);
+checkGuidance(multi.get, true);
+assert.equal(multi.get("viewer").hidden, true);
+assert.equal(multi.get("site-choice").hidden, false);
+multi.get("site-select").value = "site:another-site";
+multi.get("site-select").onchange();
+multi.get("reset-conditions").click();
+assert.equal(multi.get("site-select").value, "site:another-site");
+assert.match(multi.get("snapshot").textContent, /事業者一覧のJSONを追加/);
+assert.deepEqual(multi.counts(), [3, 3, 0, 4, 4, 0]);
+console.log("PASS independent operator inspection, site isolation and reset");
+// Alpha has two cells per scan. Beta is absent and Gamma barred in the first scan.
+const partial = structuredClone(original);
+partial.atctl.lines.splice(4, 2);
+partial.atctl.lines[5] = partial.atctl.lines[5].replace(/,0$/, ",1");
+partial.atctl.response = partial.atctl.lines.join("\r\n") + "\r\n";
+const uneven = openViewer();
+await uneven.pick([asFile(partial), samples[1], samples[2]]);
+uneven.mode("all");
+for (const metric of ["power", "quality"]) {
+  uneven.get("metric").onchange({ target: { value: metric } });
+  assert.deepEqual(uneven.counts().slice(0, 3), [3, 4, 1]);
+  const captions = uneven.get("plots").children.map(f => f.children[0].textContent);
+  assert.deepEqual(captions, ["Beta00102観測 1/2回", "Alpha00101観測 2/2回", "Gamma00103観測 1/2回"]);
+}
+uneven.mode("listed");
+uneven.get("time-to").value = "09:05";
+uneven.get("time-to").events.change();
+assert.deepEqual(uneven.counts().slice(0, 3), [2, 1, 0]);
+assert.match(uneven.get("plots").textContent, /Beta00102観測 0\/1回/);
+uneven.get("time-to").value = "08:00";
+uneven.get("time-to").events.change();
+assert.equal(uneven.get("plots").textContent, "表示できる測定点がありません。");
+console.log("PASS network captions, partial observations, metric switches and time filters");
+
 const measurement = openViewer();
-await measurement.pick([samples[0], samples[1], samples[0]]);
+const previousName = new File([samples[0]], "lte-scan-20260115-090025-after-ntp-4-abc.json");
+// Old and new names identify the same measurement by content and timestamps.
+await measurement.pick([previousName, samples[1]]);
+assert.deepEqual(measurement.counts(), [3, 6, 3, 8, 4, 0]);
+await measurement.pick([samples[0]]);
+assert.equal(measurement.get("coverage").textContent, "測定成功 2回　欠測 0回　失敗 0回　未実行 0回　結果不明 0回");
+assert.doesNotMatch(measurement.get("raw-scan").textContent, /回目|after-/);
+assert.match(measurement.get("raw-scan").textContent, /2026-01-15 09:00:25/);
+assert.doesNotMatch(measurement.get("raw").tHead.textContent, /測定回/);
+assert.equal(measurement.get("problems").hidden, true);
+assert.equal(measurement.get("gaps").hidden, true);
+const exported = JSON.parse(await measurement.save("cells", "json")).cells;
+assert.deepEqual(exported.map(row=>row.cycle), [1,1,1,1,2,2,2,2]);
 assert.deepEqual(measurement.counts(), [3, 6, 3, 8, 4, 0]);
 measurement.get("time-to").value = "09:05";
 measurement.get("time-to").events.change();
+assert.match(measurement.get("coverage").textContent, /^測定成功 1回/);
 assert.deepEqual(measurement.counts(), [3, 3, 0, 4, 4, 0]);
+
+// Ninety minutes at two-minute intervals, with a scan after each of five
+// exchanges. All records share a location and contain synthetic sample cells.
+const series = openViewer();
+const scanAt = seconds => {
+  const record = structuredClone(original);
+  for (const field of ["scheduled_at", "started_at", "finished_at"]) {
+    record[field] = new Date(Date.parse(original[field]) + seconds * 1000).toISOString();
+  }
+  return new File([JSON.stringify(record)], "lte-scan-" + seconds + ".json");
+};
+const scheduled = Array.from({ length: 46 }, (_, i) => scanAt(i * 120));
+const after = Array.from({ length: 5 }, (_, i) => scanAt((i + 1) * 900 + 30));
+await series.pick([...after, ...scheduled]);
+assert.equal(series.get("coverage").textContent, "測定成功 51回　欠測 0回　失敗 0回　未実行 0回　結果不明 0回");
+assert.equal(series.get("raw-scan").children.length, 52); // All plus 51 timestamps.
+assert.deepEqual(series.counts(), [3, 153, 150, 100, 4, 0]); // First 100 rows on screen.
+const report = JSON.parse(await series.save("comparison", "json"));
+assert.equal(report.coverage.normal_scans, 51);
+assert.deepEqual(report.comparison.map(row => row.observed_scans), [51, 51, 51]);
+assert.equal(JSON.parse(await series.save("cells", "json")).cells.length, 204);
+assert.equal(series.saveCount("cells"), 204);
+series.get("pages").children.at(-1).click();
+assert.match(series.get("count-raw").textContent, /101〜200/);
+assert.equal(series.saveCount("cells"), 204);
+series.get("pages").children.at(-1).click();
+assert.match(series.get("count-raw").textContent, /201〜204/);
+assert.equal(series.get("raw").tBodies[0].children.length, 4);
+assert.equal(JSON.parse(await series.save("cells", "json")).cells.length, 204);
+series.get("pair").open = true;
+series.get("pair").ontoggle();
+assert.match(series.get("pair-times").textContent, /時間帯別比較/);
+console.log("PASS 46 scheduled and 5 post-send measurements in one comparison");
+
+function withReadings(changes) {
+  const record = structuredClone(original);
+  for (const [index, readings] of Object.entries(changes)) {
+    const cell = record.atctl.lines[index].split(",").slice(0, 6);
+    record.atctl.lines[index] = [...cell, ...readings].join(",");
+  }
+  record.atctl.response = record.atctl.lines.join("\r\n") + "\r\n";
+  return asFile(record);
+}
+
+// Alpha still has a B3 candidate. Beta has no usable cell in the first scan.
+const zero = [0, 0, 0, 0];
+const filtered = openViewer();
+await filtered.pick([withReadings({2: zero, 5: zero}), samples[1], samples[2]]);
+assert.equal(filtered.get("exclusion-notice").hidden, false);
+assert.match(filtered.get("exclusion-count").textContent, /1行/);
+assert.match(filtered.get("announce").textContent, /比較から除外.*1行/);
+assert.deepEqual(filtered.counts(), modes.eligible);
+const expectedCells = structuredClone(reference.get("eligible/cells"));
+assert.deepEqual(Object.keys(expectedCells.cells[0]), [
+  "cycle", "started_at", "finished_at", "status", "operator_long", "operator_short", "plmn", "cell_index", "rat",
+  "channel", "pci", "tac", "cell_id", "rsrp_dbm", "rsrq_db", "cba", "band", "downlink_mhz", "rssi_dbm"
+]);
+Object.assign(expectedCells.cells[0], {rsrp_dbm: 0, rsrq_db: 0, rssi_dbm: 0});
+for (const table of ["comparison", "bands", "cells", "operators"]) {
+  const output = JSON.parse(await filtered.save(table, "json"));
+  if (table === "cells") assert.deepEqual(output, expectedCells);
+  if (table === "operators") assert.deepEqual(output, reference.get("eligible/operators"));
+  if (table === "comparison") {
+    const [r] = output.comparison;
+    assert.deepEqual([r.rsrp_median_dbm, r.rsrp_min_dbm, r.rsrp_max_dbm, r.rsrq_median_db,
+      r.rsrq_min_db, r.rsrq_max_db, r.observed_scans, r.barred_only_scans], [-91, -94, -88, -13.5, -15, -12, 2, 0]);
+  }
+  if (table === "bands") assert.deepEqual(output.bands.map(
+    r => [r.band, r.observed_scans, r.rsrp_max_dbm, r.strongest_scans]), [["B1", 1, -88, 1], ["B3", 2, -92, 1]]);
+  await checkDelimitedExports(filtered, table, output[table]);
+}
+assert.equal(filtered.get("decision").hidden, true);
+assert.match(filtered.get("comparison").tBodies[0].children[0].children[2].textContent, /−91$/);
+const mixed = filtered.get("raw").tBodies[0].children;
+assert.equal(mixed.length, 4);
+assert.equal(mixed[0].children[0].textContent, "※");
+assert.equal(mixed[0].attrs["aria-describedby"], "exclusion-reason");
+assert.match(filtered.get("exclusion-reason").textContent, /^※ .*すべて0.*1行/);
+assert.equal(mixed[0].children[1].textContent, original.finished_at);
+assert.equal(mixed[1].children[0].textContent, "");
+assert.doesNotMatch(filtered.get("raw").tBodies[0].textContent, /比較から除外|すべて0/);
+const marks = () => filtered.get("plots").children[0].children[1].children.filter(n => n.className === "sample");
+assert.match(marks()[0].attrs["aria-label"], /−94 dBm/);
+filtered.get("metric").onchange({target: {value: "quality"}});
+assert.match(marks()[0].attrs["aria-label"], /−15 dB/);
+filtered.get("show-excluded").click();
+assert.ok(filtered.get("raw-title").focused);
+assert.match(filtered.get("count-raw").textContent, /比較から除外した行のみ.*4行中 1行/);
+assert.equal(filtered.get("show-excluded").hidden, true);
+assert.doesNotMatch(filtered.get("exclusion-reason").textContent, /※/);
+const [excludedRow] = filtered.get("raw").tBodies[0].children;
+assert.equal(excludedRow.children.length, 18);
+assert.equal(excludedRow.children[0].textContent, original.finished_at);
+assert.equal(excludedRow.attrs["aria-describedby"], "exclusion-reason");
+assert.deepEqual(excludedRow.children.slice(3, 6).map(c => c.textContent), ["0", "0", "0"]);
+assert.deepEqual(filtered.counts().slice(0, 4), [1, 2, 1, 1]);
+marks()[0].events.click();
+assert.equal(filtered.get("raw").tBodies[0].children.length, 2);
+filtered.get("clear-raw").click();
+assert.equal(filtered.get("announce").textContent, "4行");
+assert.deepEqual(JSON.parse(await filtered.save("cells", "json")), expectedCells);
+filtered.mode("listed");
+filtered.get("pair").open = true;
+filtered.get("pair").ontoggle();
+assert.match(filtered.get("exclusion-count").textContent, /2行/);
+assert.match(filtered.get("pair-result").textContent, /1回/);
+assert.deepEqual(filtered.counts(), [2, 3, 1, 6, 3, 2]);
+filtered.get("show-excluded").click();
+filtered.get("raw-code").value = "00102";
+filtered.get("raw-code").onchange();
+assert.deepEqual(JSON.parse(await filtered.save("cells", "json")).cells.map(r => r.plmn), ["00102"]);
+filtered.get("time-from").value = "09:05";
+filtered.get("time-from").events.change();
+assert.equal(filtered.get("exclusion-notice").hidden, true);
+assert.equal(filtered.get("clear-raw").hidden, true);
+assert.doesNotMatch(filtered.get("announce").textContent, /比較から除外/);
+assert.deepEqual(filtered.counts(), [2, 2, 0, 3, 3, 2]);
+console.log("PASS zero readings, alternate cells, comparisons, source navigation, time filters and exports");
+
+// No unbarred candidate remains between two valid observations. Do not join the line.
+const noCandidate = withReadings({2: zero, 3: [-94, -15, -66, 1]});
+const interrupted = openViewer();
+await interrupted.pick([scanAt(-120), noCandidate, samples[1], samples[2]]);
+for (const metric of ["power", "quality"]) {
+  interrupted.get("metric").onchange({target: {value: metric}});
+  assert.deepEqual(interrupted.counts(), [1, 2, 0, 6, 2, 2]);
+}
+const [summary] = JSON.parse(await interrupted.save("comparison", "json")).comparison;
+assert.deepEqual([summary.normal_scans, summary.observed_scans, summary.barred_only_scans], [3, 2, 0]);
+const noValues = openViewer();
+await noValues.pick([withReadings({2: zero, 3: zero}), samples[2]]);
+assert.deepEqual(noValues.counts(), [1, 0, 0, 2, 0, 2]);
+assert.match(noValues.get("coverage").textContent, /測定成功 1回　欠測 0回/);
+assert.match(noValues.get("decision").textContent, /比較に使える測定値がありません/);
+assert.match(noValues.get("comparison").tBodies[0].textContent, /比較できる値なし/);
+assert.equal(JSON.parse(await noValues.save("comparison", "json")).comparison[0].rsrp_max_dbm, null);
+assert.ok(noValues.get("show-excluded").hidden);
+assert.equal(noValues.get("raw").tHead.children[0].children.length, 18);
+noValues.mode("all");
+assert.equal(noValues.get("show-excluded").hidden, false);
+assert.match(noValues.get("plots").textContent, /比較できる値なし/);
+
+// Quectel's RSRQ=0 example omits RSSI. A tied cell has a recorded RSSI of zero.
+const partialZeros = openViewer();
+await partialZeros.pick([withReadings({2: [-74, 0, 0], 3: [-74, -10, 0, 0], 5: [0, 0, 0], 7: [0, 0, -64, 0]})]);
+assert.equal(partialZeros.get("exclusion-notice").hidden, true);
+const unfiltered = JSON.parse(await partialZeros.save("comparison", "json")).comparison;
+assert.deepEqual(unfiltered.map(r => [r.plmn, r.rsrp_max_dbm, r.rsrq_median_db]),
+  [["00102", 0, 0], ["00103", 0, 0], ["00101", -74, -5]]);
+const manyZeros = openViewer();
+const zeroScans = await Promise.all(Array.from({length: 51}, async (_, i) => {
+  const sample = JSON.parse(await scanAt(i * 120).text());
+  sample.atctl = JSON.parse(await withReadings({2: zero, 3: zero}).text()).atctl;
+  return asFile(sample);
+}));
+await manyZeros.pick(zeroScans);
+assert.equal(manyZeros.saveCount("cells"), 204);
+assert.match(manyZeros.get("exclusion-reason").textContent, /102行/);
+assert.equal(manyZeros.get("raw").tBodies[0].children.filter(tr => tr.children[0].textContent === "※").length, 50);
+manyZeros.get("show-excluded").click();
+assert.equal(manyZeros.saveCount("cells"), 102);
+assert.equal(manyZeros.get("raw").tHead.children[0].children.length, 18);
+manyZeros.get("pages").children.at(-1).click();
+assert.equal(manyZeros.get("raw").tBodies[0].children.length, 2);
+const onlyZeros = JSON.parse(await manyZeros.save("cells", "json")).cells;
+assert.ok(onlyZeros.every(r => r.plmn === "00101" && r.rsrp_dbm === 0));
+await checkDelimitedExports(manyZeros, "cells", onlyZeros);
+manyZeros.get("clear-raw").click();
+assert.equal(manyZeros.saveCount("cells"), 204);
+console.log("PASS mixed and all-excluded pages, per-row accessible reference and unmodified filtered exports");
+console.log("PASS missing representatives, chart breaks, CBA, partial zeros and absent RSSI");
 
 const missing = structuredClone(original);
 missing.result = "no_cells";
@@ -267,7 +1032,8 @@ missing.atctl.response = "AT+QOPS\r\nOK\r\n";
 const gap = openViewer();
 await gap.pick([asFile(missing), samples[1]]);
 assert.deepEqual(gap.counts(), [3, 3, 0, 4, 4, 0]);
-assert.match(gap.get("problems").textContent, /セル応答なし 1回/);
+assert.equal(gap.get("coverage").textContent, "測定成功 1回　欠測 1回　失敗 0回　未実行 0回　結果不明 0回");
+assert.equal(gap.get("problems").hidden, true);
 
 // Only the valid sample contributes cells. Skipped/uncertain slots have no
 // modem response, whereas errors and timeouts have their own scan records.
@@ -281,8 +1047,10 @@ for (const [status, label] of [["error", "エラー"], ["timeout", "タイムア
   failed.atctl.response = failed.atctl.lines.join("\r\n") + "\r\n";
   const page = openViewer();
   await page.pick([asFile(failed), slot("conditions", 1), slot("unverified", 2), samples[1]]);
-  assert.equal(page.get("problems").textContent, label + " 1回");
-  assert.match(page.get("gap-count").textContent, /未実行 1回・結果不明 1回/);
+  assert.equal(page.get("coverage").textContent, "測定成功 1回　欠測 0回　失敗 1回　未実行 1回　結果不明 1回");
+  assert.equal(page.get("problems").textContent, "失敗の内訳　" + label + " 1回");
+  assert.equal(page.get("gaps").hidden, false);
+  assert.match(page.get("gap-list").textContent, /走査条件を確認できず.*結果不明/);
   assert.deepEqual(page.counts(), [3, 3, 0, 4, 4, 0]);
 }
 console.log("PASS failed, timed-out, skipped and unverified scans");
