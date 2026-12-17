@@ -350,8 +350,12 @@ omits colors and live clock updates.
 
 ## Optional traffic during a series
 
-By default, the script schedules no traffic. To send traffic during a series,
-add one option from the table followed by the interval in seconds.
+By default, the script schedules no traffic. Periodic traffic can help
+prevent the data session from closing due to the
+[idle timeout](https://support.soracom.io/hc/en-us/articles/58765553358489-Will-My-IoT-SIM-Session-Timeout-After-a-Certain-Amount-of-Time).
+
+To send traffic during a series, add one option from the table followed by
+the interval in seconds.
 Traffic uses the Onyx SIM and can incur charges.
 The Sequence activates PDP context 1 if needed.
 
@@ -415,8 +419,8 @@ reads `AT+QENG="servingcell"` once. It runs `AT+QOPS` immediately on
 [`NOCONN`](https://forums.quectel.com/uploads/short-url/w8Y0o7voqL5apyCaZtpszM0up1D.pdf#page=107).
 If idle mode is unconfirmed, it records a skipped scan and stops without
 retrying. An all-lost PING does not trigger a scan. An unverified exchange
-stops the series. The same `--stop-after-empty` limit applies across both
-kinds of scan.
+stops the series. The script counts consecutive `OK`-only replies across
+scheduled and post-send scans and stops at the `--stop-after-empty` limit.
 
 The example schedules 16 regular scans and up to five extra scans. At
 minutes 10 and 20 the regular scan goes first. No send starts at minute 30.
@@ -460,14 +464,13 @@ PING counts as a failure. Regular scans continue without a post-send scan.
 A confirmed Sequence error or an unverifiable exchange stops the series.
 Check the masked log before resuming. **完了未確認** means the listed commands
 alone cannot establish delivery.
+
 The first request is due after the specified interval. Scans take priority
 when both are due. No new request starts at or after the end time. DNS can
 return a cached result without sending any traffic. Without other traffic,
-a gap at least as long as
-the [idle timeout](https://support.soracom.io/hc/en-us/articles/58765553358489-Will-My-IoT-SIM-Session-Timeout-After-a-Certain-Amount-of-Time)
-may allow the connection to expire before the next request. If you know
-the timeout, choose a shorter interval. The script attempts communication
-at the specified interval even when the timeout is unknown.
+a gap at least as long as the idle timeout may allow the session to expire
+before the next request. If you know the timeout, choose a shorter interval.
+The script uses the specified interval even when the timeout is unknown.
 
 Check `collection-events.log` for request times, results and the scans before
 and after each request. For DNS it also records the cache setting, address
@@ -495,13 +498,20 @@ end other traffic and wait for stable registration. The scan did not run.
 | 未実行 | Timing or a pre-scan condition prevented the scan |
 | 結果不明 | The response could not be matched to the scan, including mixed traffic replies |
 
-The viewer treats an `AT+QOPS` reply containing only `OK` as a missing
-measurement and excludes it from signal statistics. By default, the series
-stops after one such reply. Timeouts and unverified results also stop the
-series. Records collected so far remain on disk. Check
-`collection-events.log` and `atctl/logs/` for the idle state, settings and
-errors. The script never restarts the modem automatically.
+**When `AT+QOPS` returns only `OK` on the Onyx**
 
+- The cause is unknown.
+- The trigger is also unknown.
+- A user reported [a similar issue with another module, the EG91-NAXD](https://forums.quectel.com/t/qops-stops-working-on-eg91-naxd/31076) on the Quectel forum.
+- Try restarting the modem. In tests on the Onyx, `AT+QOPS` returned measurements again after a restart. It is unclear whether restarting the modem is the best way to resolve the issue.
+
+By default, a series stops the first time `AT+QOPS` returns only `OK`.
+Use `--stop-after-empty` to change how many consecutive `OK`-only replies
+stop the series. Timeouts and unverified results also stop the series.
+Records collected so far remain on disk. Check `collection-events.log`
+and `atctl/logs/` for the idle state, settings and errors.
+
+The script never restarts the modem automatically.
 To restart manually, stop recording first. A restart interrupts connectivity.
 
 ```zsh

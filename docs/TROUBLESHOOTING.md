@@ -561,8 +561,7 @@ and `565` (DNS failed). This reports only the preceding TCP/IP command.
 If a Sequence already issued a cleanup command, the code can describe that
 command. For an accepted DNS or NTP request, check the later `dnsgip` or
 `+QNTP` notification in the transcript. DNS must return every announced IP
-address. NTP must return a complete timestamp. A partial result can time out. An `AT+QOPS` scan returning only
-`OK` is outside this diagnostic's scope.
+address. NTP must return a complete timestamp. A partial result can time out.
 See [Quectel TCP/IP §2.3.20](https://forumschinese.quectel.com/uploads/short-url/2IJl5QD3BXtuTD55axw0HYYEfkL.pdf#page=43)
 and [Table 3](https://forumschinese.quectel.com/uploads/short-url/2IJl5QD3BXtuTD55axw0HYYEfkL.pdf#page=55).
 
