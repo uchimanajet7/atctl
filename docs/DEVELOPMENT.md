@@ -165,11 +165,15 @@ It exercises the HTML's own JavaScript
 with a simulated DOM, including handle-based drops, batched entry readers
 and the two file inputs. To compare both selectors and a simulated folder
 drop on a saved day, pass the path to a date folder containing distinct
-measurements and one operator list as the only argument to `check-viewer.mjs`.
-The check compares CSV, TSV and JSON exports from all four tables across
-the three input paths under each network filter. It checks save counts
-and recomputes network statistics from the unbarred cells after excluding
-rows where RSRP, RSRQ and RSSI are all zero. The synthetic checks exercise
+measurements and optionally one operator list as the only argument to
+`check-viewer.mjs`. With the list, the check compares CSV, TSV and JSON
+exports from all four tables under each network filter. Without it, the
+check covers the three measurement tables for all measured networks.
+It checks save counts and recomputes P10, paired differences, strength
+and quality combinations, frequency groups, hourly and daily statistics
+from unbarred cells after excluding rows where RSRP, RSRQ and RSSI
+are all zero. The synthetic checks exercise different LTE band masks,
+channels sharing a frequency, dates spanning midnight, ties,
 compact import controls, site isolation, query inspection, reset, chart
 and weakest-time navigation, pair and band comparisons, mixed and
 excluded-only pages and exports spanning pages. All comparisons run in
@@ -205,7 +209,11 @@ For a visual check, open the HTML directly in Chrome on macOS (`file://`).
    that no text overlaps.
    Check one reading and gaps. Follow a chart point
    and the weakest time into the source table and return to the same place.
-3. Compare two named networks across common scans. Check the operator list
+3. Compare P10 with the median and minimum. Check two named networks
+   across common scans, including the margins and joint outcomes. Select
+   a downlink frequency and compare the groups with and without it.
+   Switch between local hours and dates. With different scan ranges,
+   select one LTE band mask and reset the conditions. Check the operator list
    used for filtering, inspect a separate list and check that the active one
    stays unchanged. Select a network in the band table and check the save
    counts for all four tables.

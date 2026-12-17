@@ -135,7 +135,7 @@ input[type=file]{display:none}
 #coverage{font-variant-numeric:tabular-nums}
 #method{margin:.25rem 0 .65rem}
 #comparison{table-layout:fixed}#comparison th{white-space:normal;overflow-wrap:anywhere}
-#comparison th:first-child{width:24%}#comparison th:nth-child(2){width:14%}
+#comparison th:first-child{width:21%}#comparison th:nth-child(2){width:14%}
 #comparison tbody th .code{display:inline-block}
 #comparison th:nth-child(2),#comparison .observation{padding-inline:.25rem}
 #comparison .observation{overflow-wrap:normal}
@@ -148,13 +148,18 @@ input[type=file]{display:none}
 #comparison .median{font-weight:700}
 #comparison .mobile-field{display:none}
 #network-details .scroll,.pair-body .scroll,#pair-times .scroll{margin-top:.4rem}
-#pair-times .scroll{max-height:25rem;overflow:auto}
+#pair-times .scroll,#time-results .scroll,#frequency-results .scroll{max-height:25rem;overflow:auto}
 #pair-times thead th,.scroll thead th{position:sticky;top:0;z-index:1}
-#pair-times table,#pair-tables table{min-width:34rem}
+#pair-times table{min-width:34rem}
 #pair-times th:first-child,#pair-tables th:first-child{width:11rem}
 #pair-times td:last-child{white-space:normal;overflow-wrap:anywhere}
-#pair-tables th:nth-child(3){width:4.5rem}
-#pair-times th,.pair-body thead th{white-space:normal;overflow-wrap:anywhere}
+#pair-times th,.pair-body thead th,.pair-body tbody th{white-space:normal;overflow-wrap:anywhere}
+#pair-tables table{min-width:39rem}
+.pair-body table{min-width:32rem}
+.pair-body .note,.pair-body h3{margin-top:.6rem}
+#time-results table{min-width:48rem}
+#time-results td:first-of-type{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#mask-choice{margin-block:.5rem}
 #pair-times tbody th{white-space:nowrap}
 .plot figcaption{display:flex;align-items:baseline;justify-content:space-between;gap:.15rem .55rem;flex-wrap:wrap}
 .scroll{background:linear-gradient(to left,white 65%,transparent) right/2.5rem 100% no-repeat local,linear-gradient(to left,#1e1d2124,transparent) right/1rem 100% no-repeat scroll}
@@ -173,6 +178,7 @@ input[type=file]{display:none}
   #comparison tbody td.num{font-size:1rem;text-align:left}
   #comparison tbody td.observation{text-align:right;white-space:normal}
   .conditions #period-label{display:block;margin-left:1rem}
+  #comparison tbody td:last-child{grid-column:1/-1}
   .section-actions .counts{flex:1 1 100%}
 }
 #operator-hint{max-width:100%;text-wrap:balance}
@@ -236,6 +242,10 @@ input[type=file]{display:none}
 <label>開始日<input id="date-from" type="date"></label><label>終了日（当日を含む）<input id="date-to" type="date"></label>
 <label>毎日の開始時刻<input id="time-from" type="time"></label><label>毎日の終了時刻（この時刻を含まない）<input id="time-to" type="time"></label>
 <button type="button" id="clear-period">全期間に戻す</button></div></details>
+  <div id="mask-choice" hidden>
+    <label>走査対象の4Gバンド <select id="mask-select" aria-describedby="mask-note"></select></label>
+    <p id="mask-note" class="note"></p>
+  </div>
   <div id="snapshot-choice" hidden><label>比較に使う事業者一覧<select id="snapshot-select"></select></label></div>
   <fieldset id="modes"><legend>比較対象</legend><div class="choices">
     <label><input type="radio" name="mode" value="eligible">照会時に利用可能または登録中</label>
@@ -257,7 +267,7 @@ input[type=file]{display:none}
   <p id="problems" class="meta" hidden></p>
   <details id="gaps" hidden><summary id="gap-count"></summary><div id="gap-list"></div></details>
   <div id="decision" class="decision" hidden></div>
-  <p class="note" id="method">観測回数は、成功した測定のうち比較できる値が得られた回数です。強さと品質は値が大きいほど良好です（−80 dBm は −90 dBm より強い）。</p>
+  <p class="note" id="method">観測回数は、成功した測定のうち比較できる値が得られた回数です。強さと品質は値が大きいほど良好です（−80 dBm は −90 dBm より強い）。<br>普段の強さは中央値、弱いときの強さはP10（弱い順で約10%の位置）、最も弱かったときは最小値で比べます。</p>
   <div class="scroll">
     <table id="comparison" role="table">
       <caption>ネットワーク（PLMN）ごとの電波の比較</caption>
@@ -265,6 +275,7 @@ input[type=file]{display:none}
         <th scope="col" role="columnheader">キャリア・PLMN</th>
         <th scope="col" role="columnheader" class="num">観測回数<small>／測定成功回数</small></th>
         <th scope="col" role="columnheader" class="num">強さの中央値<small>RSRP（dBm）</small></th>
+        <th scope="col" role="columnheader" class="num">弱いときの強さ（P10）<small>RSRP（dBm）</small></th>
         <th scope="col" role="columnheader" class="num">最小値<small>RSRP（dBm）</small></th>
         <th scope="col" role="columnheader" class="num">最大値<small>RSRP（dBm）</small></th>
         <th scope="col" role="columnheader" class="num">品質の中央値<small>RSRQ（dB）</small></th>
@@ -275,7 +286,7 @@ input[type=file]{display:none}
   <button class="link" id="exclusion-count" type="button" aria-controls="raw-section" hidden></button>
   <details class="source-details" id="network-details">
     <summary>最も弱かった時刻・品質の範囲・制限セルの内訳</summary>
-    <p class="note">各測定で、ネットワークごとに比較に使えるアクセス制限のないセル（CBA=0）から最も強い電波を選びます。同じ強さのセルが複数あれば品質の中央値を使います。制限セル（CBA=1）しかない回は別に数えます。接続の可否や通信速度はこの比較だけでは分かりません。</p>
+    <p class="note">各測定で、ネットワークごとに比較に使えるアクセス制限のないセル（CBA=0）から最も強い電波を選びます。最も強いセルが複数あれば、その品質の中央値をその回の代表値にします。品質の範囲には同率の全セルを含め、グラフと品質の中央値には各回の代表値を使います。制限セル（CBA=1）しかない回は別に数えます。接続の可否や通信速度はこの比較だけでは分かりません。</p>
     <div class="scroll" tabindex="0" aria-label="ネットワークごとの内訳">
       <table id="network-stats"><caption>ネットワークごとの内訳</caption>
         <thead><tr><th scope="col">キャリア・PLMN</th><th scope="col">最も弱かった測定時刻</th><th scope="col" class="num">品質の範囲（RSRQ、dB）</th><th scope="col" class="num">制限セルのみ（回）</th></tr></thead>
@@ -301,7 +312,28 @@ input[type=file]{display:none}
       <div class="row"><label>比較するネットワーク<select id="first-code"></select></label><label>比較する相手<select id="second-code"></select></label></div>
       <p id="pair-result" role="status"></p>
       <div id="pair-tables"></div>
+      <div id="pair-joint"></div>
       <div id="pair-times"></div>
+    </div>
+  </details>
+  <details id="frequency-details" class="pair">
+    <summary>特定の周波数を観測した回としなかった回を比較</summary>
+    <div class="pair-body">
+      <div class="row">
+        <label>周波数を調べるネットワーク<select id="frequency-code"></select></label>
+        <label>下り周波数<select id="frequency"></select></label>
+        <label id="peer-choice">比較する相手<select id="frequency-peer"></select></label>
+      </div>
+      <p id="frequency-note" class="note" role="status"></p>
+      <div id="frequency-results"></div>
+    </div>
+  </details>
+  <details id="time-details" class="pair">
+    <summary>時間帯別・日別の比較</summary>
+    <div class="pair-body">
+      <label>集計単位 <select id="time-unit"><option value="hour">時間帯別</option><option value="day">日別</option></select></label>
+      <p id="time-note" class="note" role="status"></p>
+      <div id="time-results"></div>
     </div>
   </details>
   <details class="source-details" id="band-details">
@@ -483,6 +515,20 @@ function includeCell(group,power,quality) {
 }
 const byNumber=(a,b)=>a-b;
 const representativeQuality=group=>median([...group.qualities].sort(byNumber));
+function signalStats(points) {
+  const powers=points.map(p=>p.power).sort(byNumber);
+  const n=powers.length;
+  // R7 at 10%, using integer tenths for the interpolation weights.
+  const i=Math.floor((n-1)/10), remainder=(n-1)%10;
+  const p10=!n?null:remainder?(powers[i]*(10-remainder)+powers[i+1]*remainder)/10:powers[i];
+  return {med:median(powers),p10,min:powers[0]??null,max:powers.at(-1)??null,
+    qualityMedian:median(points.map(p=>p.quality).sort(byNumber))};
+}
+
+function bandMask(value) {
+  if(typeof value!=="string" || !/^0x[0-9a-f]+$/i.test(value))return "unknown";
+  return value.toLowerCase().replace(/^0x0+(?=.)/,"0x");
+}
 
 function commandLines(result, command) {
   const lines=result.lines.flatMap(line=>line.split(/[\r\n]+/)).map(line=>line.trim()).filter(Boolean);
@@ -533,7 +579,7 @@ function readScan(result, meta, name, contentId) {
     rows.push(row);
     let group=groups.get(row.plmn);
     if (!group) {
-      group={name:"",power:null,qualities:[],bands:new Map(),barredOnly:true};
+      group={name:"",power:null,qualities:[],bands:new Map(),frequencies:new Set(),barredOnly:true};
       groups.set(row.plmn,group);
     }
     group.name ||= properName(row);
@@ -542,6 +588,8 @@ function readScan(result, meta, name, contentId) {
     if(allSignalsZero(row)) continue;
     const power=Number(rsrp_dbm),quality=Number(rsrq_db);
     includeCell(group,power,quality);
+    // A null frequency means we cannot establish absence for this scan.
+    group.frequencies.add(row.downlink_mhz);
     if(row.band){
       if(!group.bands.has(row.band))group.bands.set(row.band,{power:null,qualities:[]});
       includeCell(group.bands.get(row.band),power,quality);
@@ -551,12 +599,12 @@ function readScan(result, meta, name, contentId) {
   if(meta?.result && meta.result!==status)throw Error("収集時の判定と応答行が一致しません");
   if (!rows.length) rows.push(baseRow);
   for (const r of rows) r.status=status;
-  return {key:meta?"t:"+start.key:"u:"+contentId,finish,start,status,rows,groups,name,
+  return {key:meta?"t:"+start.key:"u:"+contentId,finish,start,status,rows,groups,name,mask:bandMask(meta?.lte_mask),
     planned:meta?.scheduled_at ? moment(meta.scheduled_at).ms : start.ms,run:meta?.context?.run_id};
 }
 function scanSignature(scan) {
   const cells=scan.rows.map(r=>JSON.stringify(cellCols.slice(4).map(k=>r[k]))).sort();
-  return JSON.stringify([scan.finish.key,scan.status,cells]);
+  return JSON.stringify([scan.finish.key,scan.status,scan.mask,cells]);
 }
 function readSnapshot(result, checked, name) {
   if (checked) moment(checked);
@@ -636,20 +684,44 @@ function within(scan,p) {
   if(p.from && p.to && p.from>p.to) return minute>=p.from || minute<p.to;
   return (!p.from || minute>=p.from) && (!p.to || minute<p.to);
 }
+function selectedScans() {
+  const scans=state.scans.filter(s=>within(s,state.period));
+  const masks=new Map(), select=id("mask-select");
+  for(const s of scans)masks.set(s.mask,(masks.get(s.mask)||0)+1);
+  const selected=select.value && state.scans.some(s=>s.mask===select.value)
+    && state.scans.some(s=>s.mask!==select.value)?select.value:"";
+  if(selected && !masks.has(selected))masks.set(selected,0);
+  id("mask-choice").hidden=masks.size<2 && !selected;
+  const choices=[["","すべて（"+scans.length+"回）"]];
+  for(const [mask,n] of masks) {
+    const label=mask==="unknown"?"記録なし・不明":mask==="0x7ffffdf3fff"?"全バンド（"+mask+"）":mask;
+    choices.push([mask,label+"　"+n+"回"]);
+  }
+  setOptions(select,choices,selected);
+  id("mask-note").textContent=selected?"選んだ走査範囲の測定だけを表示しています。":
+    (masks.size-Number(masks.has("unknown"))>1?"走査範囲が異なる測定があります。":"走査範囲が不明な測定があります。")+
+    "同じ条件で比べるには、バンドマスクを1つ選んでください。";
+  return selected?scans.filter(s=>s.mask===selected):scans;
+}
 function analyze(scans) {
   const observed = new Map(), good = scans.filter(s=>s.status==="ok");
   for(const scan of scans) for(const [code,g] of scan.groups) observed.set(code,g.name||observed.get(code)||"");
   const listed=state.ops?.networks ?? new Map();
   const codes=state.mode==="all" ? [...observed.keys()] : [...listed].filter(([,v])=>state.mode!=="eligible"||v.eligible).map(([k])=>k);
-  const data=new Map(codes.map(code=>[code,{code,name:observed.get(code)||listed.get(code)?.name||"",points:[],barredOnly:0,unmapped:0,hasExcludedScan:false,bands:new Map(),byRun:new Map()}]));
+  const data=new Map(codes.map(code=>[code,{code,name:observed.get(code)||listed.get(code)?.name||"",
+    points:[],barredOnly:0,unmapped:0,hasExcludedScan:false,bands:new Map(),channels:new Map(),byRun:new Map()}]));
   const excluded=new Set();
   let rawCount=0,unmapped=0;
   for(const scan of scans) {
     for(const r of scan.rows) if(data.has(r.plmn)) {
       rawCount++;
       if(scan.status!=="ok") continue;
-      if(allSignalsZero(r)) excluded.add(r);
-      else if(r.cba==="0" && !r.band) {unmapped++;data.get(r.plmn).unmapped++;}
+      if(allSignalsZero(r)) {excluded.add(r);continue;}
+      if(r.cba!=="0")continue;
+      const s=data.get(r.plmn);
+      if(!r.band) {unmapped++;s.unmapped++;continue;}
+      if(!s.channels.has(r.downlink_mhz))s.channels.set(r.downlink_mhz,new Set());
+      s.channels.get(r.downlink_mhz).add(r.band+"・"+r.channel);
     }
     if(scan.status!=="ok") continue;
     for(const [code,group] of scan.groups) {
@@ -666,23 +738,21 @@ function analyze(scans) {
         values.qualities.push(representativeQuality(best));
         if(best.power===group.power) values.strongest++;
       }
-      const point={scan,power:group.power,quality:representativeQuality(group),qualities:group.qualities};
+      const point={scan,power:group.power,quality:representativeQuality(group),qualities:group.qualities,frequencies:group.frequencies};
       s.points.push(point);s.byRun.set(scan.key,point);
     }
   }
   for(const s of data.values()) {
-    const powers=s.points.map(p=>p.power).sort((a,b)=>a-b);
-    s.med=median(powers);s.min=powers[0]??null;s.max=powers.at(-1)??null;
+    Object.assign(s,signalStats(s.points));
     s.weak=s.points.find(p=>p.power===s.min);
-    s.qualityMin=null;s.qualityMax=null;s.weightedQuality=[];
+    s.qualityMin=null;s.qualityMax=null;
     for(const p of s.points) {
       for(const v of p.qualities){s.qualityMin=s.qualityMin==null?v:Math.min(v,s.qualityMin);s.qualityMax=s.qualityMax==null?v:Math.max(v,s.qualityMax);}
-      s.weightedQuality.push(p.quality);
     }
-    s.qualityMedian=median(s.weightedQuality.sort((a,b)=>a-b));
   }
   const stations=[...data.values()].sort((a,b)=>(b.med??-Infinity)-(a.med??-Infinity)||a.code.localeCompare(b.code));
-  const gaps=state.gaps.filter(g=>within(g,state.period));
+  const mask=id("mask-select").value;
+  const gaps=state.gaps.filter(g=>within(g,state.period) && (!mask || g.mask===mask));
   const bandRows=[];
   for(const s of stations) {
     const bands=[...s.bands.keys()].sort((a,b)=>Number(a.slice(1))-Number(b.slice(1)));
@@ -734,7 +804,8 @@ function missingValueLabel(station) {
 function renderSummary(v,p) {
   const dated=v.scans.filter(s=>s.finish.ms!==null);
   const days=new Set(dated.map(s=>s.finish.day)), offsets=[...new Set(dated.map(s=>s.finish.offset))];
-  const unknown=state.scans.filter(s=>s.finish.ms===null).length;
+  const mask=id("mask-select").value;
+  const unknown=state.scans.filter(s=>s.finish.ms===null && (!mask || s.mask===mask)).length;
   const daysText=days.size?"実測 "+days.size+"日間":v.scans.length?"実測日数不明":"実測 0日間";
   const outcomes={no_cells:0,error:0,timeout:0};
   for(const scan of v.scans) if(scan.status!=="ok") outcomes[scan.status]++;
@@ -764,6 +835,7 @@ function renderSummary(v,p) {
   let message="";
   if(p.invalid) message=p.invalid;
   else if(!v.scans.length && v.gaps.length) message="この期間には未実行または結果不明の記録だけがあります。予定時刻と理由を確認してください。";
+  else if(!v.scans.length && id("mask-select").value) message="この走査範囲に合う測定がありません。4Gバンドか期間を変更してください。";
   else if(!v.scans.length) message="この期間・時間帯には測定記録がありません。期間・時間帯を変更してください。";
   else if(!v.good.length) message="成功した測定がありません。欠測や失敗の内訳を確認するか、別の測定記録を追加してください。";
   else if(!measured.length) {
@@ -789,6 +861,7 @@ function renderSummary(v,p) {
     const values=[
       ["観測回数",v.good.length?s.points.length+" / "+v.good.length:"算出できず","observation"],
       ["強さの中央値（dBm）",s.med===null?missingValueLabel(s):num(s.med),"median"],
+      ["弱いときの強さ（P10、dBm）",num(s.p10)],
       ["最小値（dBm）",num(s.min)],
       ["最大値（dBm）",num(s.max)],
       ["品質の中央値（dB）",num(s.qualityMedian)]
@@ -834,7 +907,7 @@ function renderBands(v) {
     : "この条件で比較できる周波数帯はありません。ネットワークや測定期間を確認してください。";
 }
 
-function pairTable(parent,title,headers,rows) {
+function detailTable(parent,title,headers,rows) {
   const scroll=element("div",undefined,"scroll"),table=element("table");
   scroll.tabIndex=0;scroll.setAttribute("role","region");scroll.setAttribute("aria-label",title);
   const head=element("thead"),body=element("tbody"),header=element("tr");
@@ -850,52 +923,181 @@ function pairTable(parent,title,headers,rows) {
   table.append(element("caption",title),head,body);
   scroll.append(table);parent.append(scroll);
 }
-function updatePair() {
-  const v=state.view, a=v.data.get(state.first), b=v.data.get(state.second);
-  const out=id("pair-result"),counts=id("pair-tables"),detail=id("pair-times");
-  counts.replaceChildren();detail.replaceChildren();
-  if(!a||!b||a===b) {out.textContent="異なる2つのネットワークを選んでください。";return;}
+function matchedScans(a,b) {
   const common=[];
   for(const left of a.points) {
     const right=b.byRun.get(left.scan.key);
     if(right)common.push({left,right,time:left.scan.finish});
   }
+  return common;
+}
+function otherNetwork(stations,first) {
+  return stations.find(s=>s!==first && s.name && s.name!==first.name) || stations.find(s=>s!==first);
+}
+// All paired tables use the same order: first network, tie, second network.
+const outcomeIndex=(left,right)=>1-Math.sign(left-right);
+
+function updateFrequency() {
+  const v=state.view, target=v.data.get(id("frequency-code").value);
+  const peer=v.data.get(id("frequency-peer").value), mhz=Number(id("frequency").value);
+  const results=id("frequency-results"), note=id("frequency-note");
+  results.replaceChildren();
+  if(!target)return;
+  const samples=peer?matchedScans(target,peer):target.points.map(left=>({left,time:left.scan.finish}));
+  if(!samples.length){
+    note.textContent="同じ測定で比較できる値がありません。比較する相手を変更してください。";
+    return;
+  }
+  const seen=[],absent=[],days=new Map();
+  for(const sample of samples) {
+    const {frequencies}=sample.left;
+    const present=frequencies.has(mhz);
+    if(!present && frequencies.has(null))continue;
+    (present?seen:absent).push(sample);
+    const day=sample.time.day;
+    if(!day)continue;
+    if(!days.has(day))days.set(day,{count:0,absent:[]});
+    const group=days.get(day);
+    group.count++;
+    if(!present)group.absent.push(sample);
+  }
+  const unknown=samples.length-seen.length-absent.length;
+  const first=labelFor(target),second=peer && labelFor(peer);
+  note.textContent=(peer?"両方に測定値がある回で、":"")+first+" の比較に使えるセルに "+mhz+" MHz があったかで分けます。"+
+    "強さは各ネットワークの全周波数で最も強い値を使います。"+
+    (unknown?"周波数を判定できない "+unknown+"回を除きました。":"");
+  const groups=[seen,absent];
+  const rows=[["測定回数",...groups.map(g=>g.length+"回")]];
+  function strength(network,key) {
+    rows.push([network+" の強さの中央値（dBm）",...groups.map(g=>num(median(g.map(s=>s[key].power).sort(byNumber))))]);
+  }
+  strength(first,"left");
+  const outcomes=peer?[first+" が強い","同じ強さ",second+" が強い"]:[];
+  function strengthCounts(group) {
+    const counts=[0,0,0];
+    for(const {left,right} of group)counts[outcomeIndex(left.power,right.power)]++;
+    return counts.map(n=>n+"回");
+  }
+  if(peer){
+    strength(second,"right");
+    const counts=groups.map(strengthCounts);
+    for(const [i,label] of outcomes.entries())rows.push([label,counts[0][i],counts[1][i]]);
+  }
+  detailTable(results,first+" の "+mhz+" MHz の観測別比較",["比較項目","観測あり","観測なし"],rows);
+  if(days.size>1){
+    results.append(element("h3","観測しなかった回の日別内訳"));
+    const daily=[...days].sort(([a],[b])=>a.localeCompare(b)).map(([day,g])=>
+      [day,g.absent.length+" / "+g.count,...(peer?strengthCounts(g.absent):[])]);
+    detailTable(results,"観測しなかった回の日別内訳",["測定日","観測なし／判定できた回数",...outcomes],daily);
+  }
+}
+function prepareFrequency(v) {
+  const targets=v.stations.filter(s=>s.channels.size);
+  const section=id("frequency-details"),select=id("frequency-code");
+  section.hidden=!targets.length;
+  id("frequency-results").replaceChildren();
+  id("frequency-note").textContent="";
+  if(section.hidden || !section.open)return;
+  const target=targets.find(s=>s.code===select.value)||targets[0];
+  setOptions(select,targets.map(s=>[s.code,labelFor(s)]),target.code);
+  const choices=target.channels;
+  const frequency=id("frequency"),peer=id("frequency-peer");
+  const entries=[...choices].sort(([a],[b])=>a-b).map(([mhz,channels])=>
+    [String(mhz),mhz+" MHz（"+[...channels].sort().join("、")+"）"]);
+  setOptions(frequency,entries,choices.has(Number(frequency.value))?frequency.value:entries[0][0]);
+  const others=v.stations.filter(s=>s!==target && s.points.length);
+  id("peer-choice").hidden=!others.length;
+  const selected=peer.value==="solo" || others.some(s=>s.code===peer.value)?peer.value:otherNetwork(others,target)?.code;
+  setOptions(peer,[["solo","このネットワークのみ"],...others.map(s=>[s.code,labelFor(s)])],selected||"solo");
+  updateFrequency();
+}
+
+function updateTime() {
+  const v=state.view, daily=id("time-unit").value==="day", result=id("time-results");
+  const groups=new Map();
+  let undated=0;
+  for(const scan of v.good){
+    const {day,clock}=scan.finish;
+    if(!day){undated++;continue;}
+    const label=daily?day:clock.slice(0,2)+"時台";
+    if(!groups.has(label))groups.set(label,{days:new Set(),scans:[]});
+    const group=groups.get(label);
+    group.days.add(day);group.scans.push(scan);
+  }
+  result.replaceChildren();
+  id("time-note").textContent=(daily?"記録の測定終了日ごとに比べます。":"記録の測定終了時刻を使い、複数日の同じ時間帯をまとめます。")+
+    (undated?"測定時刻が不明な "+undated+"回を除きました。":"");
+  if(!groups.size){
+    id("time-note").textContent="測定時刻が不明な "+undated+"回は集計できません。時刻のある測定記録を追加してください。";
+    return;
+  }
+  const rows=[];
+  for(const [label,group] of [...groups].sort(([a],[b])=>a.localeCompare(b))){
+    for(const s of v.stations){
+      const points=group.scans.map(scan=>s.byRun.get(scan.key)).filter(Boolean);
+      const stats=signalStats(points);
+      rows.push([label,labelFor(s),...(daily?[]:[group.days.size+"日"]),points.length+" / "+group.scans.length,
+        num(stats.med),num(stats.p10),num(stats.qualityMedian)]);
+    }
+  }
+  detailTable(result,daily?"日別の比較":"時間帯別の比較",
+    [daily?"測定日":"時間帯","キャリア・PLMN",...(daily?[]:["測定日数"]),"観測回数／測定成功回数",
+     "強さの中央値（dBm）","弱いときの強さ（P10、dBm）","品質の中央値（dB）"],rows);
+}
+function updatePair() {
+  const v=state.view, a=v.data.get(state.first), b=v.data.get(state.second);
+  const out=id("pair-result"),counts=id("pair-tables"),joint=id("pair-joint"),detail=id("pair-times");
+  counts.replaceChildren();joint.replaceChildren();detail.replaceChildren();
+  if(!a||!b||a===b) {out.textContent="異なる2つのネットワークを選んでください。";return;}
+  const common=matchedScans(a,b);
   if(!common.length){out.textContent="同じ測定で比較できる値がありません。期間やネットワークを変更してください。";return;}
   out.textContent="両方の電波を比較できた測定 "+common.length+"回";
   const first=labelFor(a),second=labelFor(b);
   const metrics=[["power","強さ（RSRP）","dBm","強い"],["quality","品質（RSRQ）","dB","高い"]];
-  const summary=[];
+  const summary=[[first+" が上回った"],["同値"],[second+" が上回った"]];
   for(const [key,metric,unit,word] of metrics) {
-    const rows=[],hours=new Map(),deltas=[],tally=[0,0,0];
+    const rows=[],hours=new Map(),deltas=[],margins=[[],[],[]];
     for(const {left,right,time} of common){
-      const d=left[key]-right[key],index=Math.sign(d)+1;
-      tally[index]++;deltas.push(d);
+      const d=left[key]-right[key],index=outcomeIndex(left[key],right[key]);
+      margins[index].push(Math.abs(d));deltas.push(d);
       const hour=time.day?time.clock.slice(0,2)+"時台":"測定時刻不明";
       if(!hours.has(hour)) hours.set(hour,[0,0,0]);
       hours.get(hour)[index]++;
       rows.push([time.day?printableTime(time):left.scan.name+"（測定時刻不明）",num(left[key]),num(right[key]),
         d===0?"同値":(d>0?first:second)+"　"+num(Math.abs(d))+" dB"]);
     }
-    summary.push([metric,tally[2]+"回",tally[1]+"回",tally[0]+"回"]);
+    for(const [i,values] of margins.entries()) {
+      summary[i].push(values.length+"回",i===1 || !values.length?"—":num(median(values.sort(byNumber)))+" dB");
+    }
     deltas.sort(byNumber);
     const section=element("details",undefined,"source-details");
     section.open=key==="power";
     section.append(element("summary",metric+"の内訳"),
       element("p",first+" − "+second+" の差　中央値 "+num(median(deltas))+" dB　最小 "+num(deltas[0])+" dB　最大 "+num(deltas.at(-1))+" dB","note"));
-    if(common.length>12) pairTable(section,metric+"の時間帯別比較",
+    if(common.length>12) detailTable(section,metric+"の時間帯別比較",
       ["時間帯",first+" が"+word,"同値",second+" が"+word],
-      [...hours].sort(([x],[y])=>x.localeCompare(y)).map(([h,n])=>[h,n[2]+"回",n[1]+"回",n[0]+"回"]));
-    pairTable(section,metric+"の測定別比較",
+      [...hours].sort(([x],[y])=>x.localeCompare(y)).map(([h,n])=>[h,...n.map(value=>value+"回")]));
+    detailTable(section,metric+"の測定別比較",
       ["測定終了時刻",first+"（"+unit+"）",second+"（"+unit+"）",(key==="power"?"強かった":"品質が高かった")+"ネットワークと差"],rows);
     detail.append(section);
   }
-  pairTable(counts,"同じ測定での比較結果",["比較する値",first+" が上回った回数","同値",second+" が上回った回数"],summary);
+  detailTable(counts,"同じ測定での比較結果",
+    ["比較結果","強さ（RSRP）","強さの差の中央値","品質（RSRQ）","品質の差の中央値"],summary);
+  const outcomes=[[0,0,0],[0,0,0],[0,0,0]];
+  for(const {left,right} of common) {
+    outcomes[outcomeIndex(left.power,right.power)][outcomeIndex(left.quality,right.quality)]++;
+  }
+  joint.append(element("h3","強さと品質の組み合わせ"));
+  detailTable(joint,"同じ測定での強さと品質の組み合わせ",
+    ["強さ（RSRP）",first+" の品質が高い","品質は同じ",second+" の品質が高い"],
+    [first+" が強い","強さは同じ",second+" が強い"].map((label,i)=>[label,...outcomes[i].map(n=>n+"回")]));
 }
 function preparePair(v) {
   id("pair").hidden=v.stations.length<2;
   if(id("pair").hidden) {
     id("pair-result").textContent="";
     id("pair-tables").replaceChildren();
+    id("pair-joint").replaceChildren();
     id("pair-times").replaceChildren();
     return;
   }
@@ -903,7 +1105,7 @@ function preparePair(v) {
   if(!codes.has(state.first))state.first=v.stations[0].code;
   if(!codes.has(state.second)||state.second===state.first) {
     const first=codes.get(state.first);
-    state.second=(v.stations.find(s=>s.name && s.name!==first.name && s.code!==first.code) || v.stations.find(s=>s.code!==first.code)).code;
+    state.second=otherNetwork(v.stations,first).code;
   }
   setOptions(id("first-code"),entries,state.first);
   setOptions(id("second-code"),entries,state.second);
@@ -1147,7 +1349,7 @@ function renderSources() {
 }
 function render() {
   state.period=period();
-  const v=analyze(state.scans.filter(s=>within(s,state.period)));state.view=v;
+  const v=analyze(selectedScans());state.view=v;
   state.rawScan="";state.rawCode="";state.excludedOnly=false;state.page=0;
   rawOrigin=null;
   id("export-feedback").hidden=true;
@@ -1170,7 +1372,9 @@ function render() {
     id("announce").textContent=state.snapshots.size?"事業者の照会 "+state.snapshots.size+"回を読み込みました。":id("files").textContent;
     return;
   }
-  renderSummary(v,state.period);preparePair(v);renderCharts(v);
+  renderSummary(v,state.period);preparePair(v);prepareFrequency(v);renderCharts(v);
+  id("time-details").hidden=!v.good.length || !v.stations.length;
+  if(id("time-details").open)updateTime();
   setOptions(id("raw-scan"),[["","すべての測定"],...v.scans.map(s=>[s.key,s.finish.ms===null?s.name+"（測定時刻不明）":fullTime(s.rows[0])])],"");
   setOptions(id("raw-code"),[["","すべてのネットワーク"],...v.stations.map(s=>[s.code,labelFor(s)])],"");
   renderRaw();
@@ -1276,6 +1480,13 @@ function collateScans() {
     return (a.finish.ms??0)-(b.finish.ms??0)||a.finish.key.localeCompare(b.finish.key)||a.name.localeCompare(b.name,"ja")||a.key.localeCompare(b.key);
   });
   for(const [i,s] of scans.entries())for(const row of s.rows)row.cycle=String(i+1);
+  // Gap files identify a run but carry no mask of their own.
+  const runMasks=new Map();
+  for(const s of scans)if(s.run){
+    if(!runMasks.has(s.run))runMasks.set(s.run,s.mask);
+    else if(runMasks.get(s.run)!==s.mask)runMasks.set(s.run,null);
+  }
+  for(const gap of state.gaps)gap.mask=runMasks.get(gap.run);
   state.scans=scans;
   return conflicts;
 }
@@ -1298,6 +1509,8 @@ function rebuild(warnings=[],choose=null){
   else if(!selectedSite||!locations.has(site)){site="";selectedSite=false;}
   if(site!==before){
     state.ops=null;state.mode="all";state.explicitSnapshot=false;
+    id("mask-select").value="";
+    id("frequency-code").value=id("frequency-peer").value=id("frequency").value="";
     id("operator-select").value="";
   }
   if(site!==before) id("band-code").value="";
@@ -1508,6 +1721,7 @@ function clearPeriod() {
 id("clear-period").onclick=()=>{clearPeriod();render();};
 id("reset-conditions").onclick=()=>{
   clearPeriod();
+  id("mask-select").value="";
   state.ops=state.snapshots.size===1?state.snapshots.values().next().value:null;
   state.explicitSnapshot=false;state.mode=state.ops?"eligible":"all";
   id("snapshot-select").value=state.ops?.key||"";
@@ -1515,6 +1729,7 @@ id("reset-conditions").onclick=()=>{
   render();
 };
 id("band-code").onchange=()=>renderBands(state.view);
+id("mask-select").onchange=render;
 id("exclusion-count").onclick=()=>chooseRaw("","",{origin:id("exclusion-count"),excludedOnly:true});
 id("show-excluded").onclick=()=>{
   chooseRaw(state.rawScan,state.rawCode,{excludedOnly:true});
@@ -1530,6 +1745,11 @@ id("clear-raw").onclick=()=>{
 id("pair").ontoggle=()=>{if(id("pair").open && !id("pair").hidden) updatePair();};
 id("first-code").onchange=e=>{state.first=e.target.value;updatePair();};
 id("second-code").onchange=e=>{state.second=e.target.value;updatePair();};
+id("frequency-details").ontoggle=()=>prepareFrequency(state.view);
+id("frequency-code").onchange=()=>prepareFrequency(state.view);
+id("frequency").onchange=id("frequency-peer").onchange=updateFrequency;
+id("time-details").ontoggle=()=>{if(id("time-details").open)updateTime();};
+id("time-unit").onchange=updateTime;
 </script>
 </body>
 </html>

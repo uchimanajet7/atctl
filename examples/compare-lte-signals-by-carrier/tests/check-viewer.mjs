@@ -21,11 +21,11 @@ assert.equal(new Set(ids).size, ids.length);
 for (const [, targets] of markup.matchAll(/aria-(?:controls|labelledby|describedby)="([^"]+)"/g)) {
   for (const target of targets.split(/\s+/)) assert.ok(ids.includes(target), target);
 }
-const order = ["drop-zone", "operator-hint", "no-records", "sample-help", "measurement-guide", "conditions", "comparison", "plots", "pair", "bands", "operators", "raw"];
+const order = ["drop-zone", "operator-hint", "no-records", "sample-help", "measurement-guide", "conditions", "mask-choice", "comparison", "plots", "pair", "frequency-details", "time-details", "bands", "operators", "raw"];
 for (const [index, id] of order.entries()) assert.ok(ids.indexOf(id) > (index ? ids.indexOf(order[index - 1]) : -1));
 const heading = markup.match(/<table id="comparison"[\s\S]*?<thead[^>]*>([\s\S]*?)<\/thead>/)[1];
 assert.deepEqual([...heading.matchAll(/<th\b[^>]*>([^<]+)/g)].map(m => m[1]),
-  ["キャリア・PLMN", "観測回数", "強さの中央値", "最小値", "最大値", "品質の中央値"]);
+  ["キャリア・PLMN", "観測回数", "強さの中央値", "弱いときの強さ（P10）", "最小値", "最大値", "品質の中央値"]);
 for (const [, href] of markup.matchAll(/href="(\.\.?\/[^"]+)"/g)) {
   await access(new URL(href, root));
 }
@@ -324,7 +324,7 @@ function openViewer() {
     for (const [i, figure] of figures.entries()) {
       const cells = get("comparison").tBodies[0].children[i].children;
       const [caption] = figure.children;
-      assert.equal(cells.length, 6);
+      assert.equal(cells.length, 7);
       const [observed, successful] = cells[1].children[1].textContent.split(" / ");
       assert.equal(caption.tag, "figcaption");
       assert.equal(caption.textContent, cells[0].textContent + "観測 " + observed + "/" + successful + "回");
@@ -430,6 +430,123 @@ const modes = {
   all: [3, 6, 3, 8, 4, 2]
 };
 
+function expand(page, id) {
+  const panel = page.get(id);
+  assert.ok(!panel.hidden, id);
+  panel.open = true;
+  panel.ontoggle();
+}
+function choose(page, id, value) {
+  const target = page.get(id);
+  if (target.children.length) assert.ok(target.children.some(option => option.value === value), id);
+  target.value = value;
+  target.onchange({target});
+}
+function tableRows(page, id, index = 0) {
+  const region = page.get(id).children.filter(c => c.className === "scroll")[index];
+  assert.ok(region && region.tabIndex === 0 && region.attrs["aria-label"], id);
+  const [caption, head, body] = region.children[0].children;
+  assert.equal(caption.textContent, region.attrs["aria-label"]);
+  assert.ok(head.children[0].children.every(h => h.scope === "col"));
+  return body.children.map(row => {
+    assert.equal(row.children[0].scope, "row");
+    assert.equal(row.children.length, head.children[0].children.length);
+    return row.children.map(c => c.textContent);
+  });
+}
+const display = n => n == null ? "—" : String(n).replace("-", "−");
+function percentile(values, fraction) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const position = (sorted.length - 1) * fraction;
+  const low = sorted[Math.floor(position)], high = sorted[Math.ceil(position)];
+  return Number((low + (high - low) * (position % 1)).toFixed(6));
+}
+
+// Rebuild the comparisons from exported cells, without calling viewer analysis code.
+function checkRecordedDetails(page, networks) {
+  const get = page.get;
+  const observed = [...networks.values()].flatMap(points => [...points.values()]);
+  if (observed.length) assert.equal(get("time-details").hidden, false);
+  if (!get("time-details").hidden) {
+    expand(page, "time-details");
+    for (const unit of ["hour", "day"]) {
+      choose(page, "time-unit", unit);
+      if (!get("time-results").children.length) {
+        assert.ok([...networks.values()].every(points => [...points.values()].every(p => !p.time)));
+        continue;
+      }
+      const rows = tableRows(page, "time-results");
+      const observedTimes = new Set(observed.filter(p => p.time).map(p =>
+        unit === "day" ? p.time.slice(0,10) : p.time.slice(11,13)+"時台"));
+      for (const label of observedTimes) assert.equal(rows.filter(r=>r[0]===label).length, networks.size);
+      for (const [label, station, ...cells] of rows) {
+        const code = station.match(/(\d{5,6})）?$/)[1];
+        const points = [...networks.get(code).values()].filter(p =>
+          p.time && (unit === "day" ? p.time.slice(0,10) : p.time.slice(11,13)+"時台") === label);
+        const powers = points.map(p => p.power);
+        assert.equal(parseInt(cells.at(-4)), points.length);
+        assert.deepEqual(cells.slice(-3), [percentile(powers,0.5), percentile(powers,0.1),
+          percentile(points.map(p => p.quality),0.5)].map(display));
+      }
+    }
+  }
+  const targets = [...networks.keys()].filter(code =>
+    [...networks.get(code).values()].some(p => p.frequencies.some(f => f != null)));
+  assert.equal(get("frequency-details").hidden, targets.length === 0);
+  if (targets.length) {
+    expand(page, "frequency-details");
+    assert.deepEqual(get("frequency-code").children.map(o => o.value), targets);
+  }
+  assert.equal(get("pair").hidden, networks.size < 2);
+  if (networks.size < 2) return;
+  expand(page, "pair");
+  for (const [a, left] of networks) {
+    choose(page, "first-code", a);
+    if (targets.includes(a)) {
+      choose(page, "frequency-code", a);
+      const frequencies = new Set([...left.values()].flatMap(p => p.frequencies).filter(f => f != null));
+      assert.deepEqual(get("frequency").children.map(o => +o.value), [...frequencies].sort((x,y) => x-y));
+    }
+    for (const [b, right] of networks) {
+      if (a === b) continue;
+      choose(page, "second-code", b);
+      const pairs = [...left].filter(([cycle]) => right.has(cycle)).map(([cycle, point]) => [point, right.get(cycle)]);
+      if (!pairs.length) {
+        assert.equal(get("pair-tables").textContent + get("pair-joint").textContent, "");
+        continue;
+      }
+      const summary = tableRows(page, "pair-tables"), joint = tableRows(page, "pair-joint");
+      const outcomes = [1,0,-1];
+      for (const [i, sign] of outcomes.entries()) {
+        for (const [col, metric] of [[1,"power"], [3,"quality"]]) {
+          const diffs = pairs.map(([l,r]) => l[metric]-r[metric]).filter(n => Math.sign(n) === sign);
+          assert.equal(summary[i][col], diffs.length+"回");
+          assert.equal(summary[i][col+1], sign && diffs.length ? Math.abs(percentile(diffs,0.5))+" dB" : "—");
+        }
+        for (const [j, q] of outcomes.entries()) {
+          const both = pairs.filter(([l,r]) => Math.sign(l.power-r.power) === sign && Math.sign(l.quality-r.quality) === q);
+          assert.equal(joint[i][j+1], both.length+"回");
+        }
+      }
+      if (!targets.includes(a)) continue;
+      choose(page, "frequency-peer", b);
+      for (const option of get("frequency").children) {
+        choose(page, "frequency", option.value);
+        const rows = tableRows(page, "frequency-results");
+        for (const col of [1,2]) {
+          const group = pairs.filter(([p]) => col === 1 ? p.frequencies.includes(+option.value) :
+            !p.frequencies.includes(+option.value) && !p.frequencies.includes(null));
+          assert.deepEqual(rows.map(r => r[col]), [
+            group.length+"回", ...[0,1].map(k => display(percentile(group.map(p => p[k].power),0.5))),
+            ...outcomes.map(sign => group.filter(([l,r]) => Math.sign(l.power-r.power) === sign).length+"回")
+          ]);
+        }
+      }
+    }
+  }
+}
+
 const recorded = process.argv.slice(2);
 // Compare a saved day locally without printing any records or identifiers.
 if (recorded.length === 1) {
@@ -446,7 +563,10 @@ if (recorded.length === 1) {
     assert.ok(!p.get("message").textContent, "Import warning");
     assert.equal(p.get("source-select").children.length, files.length);
   }
-  for (const mode of Object.keys(modes)) {
+  const records = await Promise.all(files.map(async file => JSON.parse(await file.text())));
+  const hasOperators = records.some(record => (record.atctl ?? record).operation?.command === "AT+COPS=?");
+  for (const p of pages) assert.equal(p.get("operator-details").hidden, !hasOperators);
+  for (const mode of hasOperators ? Object.keys(modes) : ["all"]) {
     for (const p of pages) {
       p.mode(mode);
       const power = p.counts();
@@ -456,6 +576,7 @@ if (recorded.length === 1) {
     }
     for (const p of pages.slice(1)) assert.deepEqual(p.counts(), pages[0].counts());
     for (const table of Object.keys(filenames)) {
+      if (!hasOperators && table === "operators") continue;
       for (const format of ["json", "csv", "tsv"]) {
         const reports = await Promise.all(pages.map(p => p.save(table, format)));
         assert.ok(reports.every(r => r === reports[0]), mode + " " + table + " " + format + " differs by import path");
@@ -479,43 +600,38 @@ if (recorded.length === 1) {
       assert.equal(JSON.parse(await p.save("cells", "json")).cells.length, cells.length);
     }
     // Recompute the per-scan maxima independently of the comparison UI.
-    const peaksByNetwork = new Map();
+    const byNetwork = new Map();
     for (const {plmn} of view.comparison) {
-      const peaks = new Map();
+      const groups = new Map();
       for (const r of cells) {
         if (r.plmn !== plmn || r.status !== "ok" || r.cba !== 0 || isZero(r)) continue;
-        peaks.set(r.cycle, Math.max(peaks.get(r.cycle) ?? -Infinity, r.rsrp_dbm));
+        if (!groups.has(r.cycle)) groups.set(r.cycle, []);
+        groups.get(r.cycle).push(r);
       }
-      peaksByNetwork.set(plmn, peaks);
-      const values = [...peaks.values()].sort((a, b) => a - b);
-      const mid = Math.floor(values.length / 2);
-      const median = !values.length ? null : values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+      const peaks = new Map();
+      for (const [cycle, group] of groups) {
+        const power = Math.max(...group.map(r => r.rsrp_dbm));
+        const quality = percentile(group.filter(r => r.rsrp_dbm === power).map(r => r.rsrq_db), 0.5);
+        peaks.set(cycle, {power, quality, frequencies: group.map(r => r.downlink_mhz), time: group[0].finished_at});
+      }
+      byNetwork.set(plmn, peaks);
+      const values = [...peaks.values()].map(point => point.power).sort((a,b) => a-b);
       const row = view.comparison.find(r => r.plmn === plmn);
-      assert.deepEqual([row.observed_scans, row.rsrp_min_dbm, row.rsrp_median_dbm, row.rsrp_max_dbm],
-        [values.length, values[0] ?? null, median, values.at(-1) ?? null]);
+      assert.deepEqual([row.observed_scans, row.rsrp_min_dbm, row.rsrp_median_dbm, row.rsrp_max_dbm, row.rsrq_median_db],
+        [values.length, values[0] ?? null, percentile(values, 0.5), values.at(-1) ?? null,
+          percentile([...peaks.values()].map(p => p.quality), 0.5)]);
     }
     for (const p of pages) {
       for (const [index, network] of view.comparison.entries()) {
         const row = p.get("comparison").tBodies[0].children[index];
         assert.ok(row.dataset.plmn === network.plmn);
-        for (const [i, key] of ["rsrp_median_dbm", "rsrp_min_dbm", "rsrp_max_dbm", "rsrq_median_db"].entries()) {
-          const value = network[key];
-          if (value !== null) assert.ok(row.children[i + 2].children[1].textContent === String(value).replace("-", "−"), key);
+        const p10 = percentile([...byNetwork.get(network.plmn).values()].map(p => p.power), 0.1);
+        const values = [network.rsrp_median_dbm, p10, network.rsrp_min_dbm, network.rsrp_max_dbm, network.rsrq_median_db];
+        for (const [i, value] of values.entries()) {
+          if (i || value !== null) assert.equal(row.children[i + 2].children[1].textContent, display(value));
         }
       }
-      if (p.get("pair").hidden) continue;
-      p.get("pair").open = true;
-      p.get("pair").ontoggle();
-      const left = peaksByNetwork.get(p.get("first-code").value);
-      const right = peaksByNetwork.get(p.get("second-code").value);
-      const expected = [0, 0, 0];
-      for (const [cycle, power] of left) {
-        if (right.has(cycle)) expected[1 - Math.sign(power - right.get(cycle))]++;
-      }
-      if (expected.some(Boolean)) {
-        const summary = p.get("pair-tables").textContent;
-        assert.ok(summary.includes("強さ（RSRP）" + expected.map(n => n + "回").join("")), "shared scan counts");
-      } else assert.equal(p.get("pair-tables").textContent, "");
+      checkRecordedDetails(p, byNetwork);
     }
     console.log("PASS", mode, files.length, "files,", view.coverage.normal_scans, "scans,",
       view.comparison.length, "networks,", cells.length, "cells,", zeros.length, "excluded rows,",
@@ -706,7 +822,9 @@ assert.equal(ui("pair").hidden, false);
 ui("pair").open = true;
 ui("pair").ontoggle();
 assert.match(ui("pair-tables").textContent, /Beta（00102）.*Alpha（00101）/);
-assert.match(ui("pair-tables").textContent, /強さ（RSRP）2回0回0回/);
+assert.deepEqual(tableRows(task, "pair-tables").map(r => r.slice(1)), [
+  ["2回", "11 dB", "0回", "—"], ["0回", "—", "0回", "—"], ["0回", "—", "2回", "3.5 dB"]
+]);
 assert.match(ui("pair-times").textContent, /09:00:25−74−84Beta（00102）　10 dB/);
 assert.match(ui("pair-times").textContent, /品質（RSRQ）/);
 ui("second-code").value = "00102";
@@ -829,6 +947,12 @@ uneven.get("time-to").value = "09:05";
 uneven.get("time-to").events.change();
 assert.deepEqual(uneven.counts().slice(0, 3), [2, 1, 0]);
 assert.match(uneven.get("plots").textContent, /Beta00102観測 0\/1回/);
+expand(uneven,"pair");
+assert.match(uneven.get("pair-result").textContent,/同じ測定で比較できる値がありません/);
+assert.equal(uneven.get("pair-tables").textContent+uneven.get("pair-joint").textContent,"");
+expand(uneven,"frequency-details");
+assert.equal(uneven.get("peer-choice").hidden,true);
+assert.equal(tableRows(uneven,"frequency-results")[0][1],"1回");
 uneven.get("time-to").value = "08:00";
 uneven.get("time-to").events.change();
 assert.equal(uneven.get("plots").textContent, "表示できる測定点がありません。");
@@ -886,6 +1010,128 @@ series.get("pair").open = true;
 series.get("pair").ontoggle();
 assert.match(series.get("pair-times").textContent, /時間帯別比較/);
 console.log("PASS 46 scheduled and 5 post-send measurements in one comparison");
+
+// Network A may have multiple, barred, unmapped or all-zero cells. B is optional.
+function recordedAt(time, alpha, beta, mask = original.lte_mask) {
+  const record = structuredClone(original);
+  record.scheduled_at = record.started_at = record.finished_at = time+":00+09:00";
+  record.lte_mask = mask;
+  record.context.run_id = "test-"+mask;
+  const lines = record.atctl.lines;
+  const cells = alpha.map(([channel, power, quality, barred = 0], i) =>
+    [i+1, '"4G"', channel, 1, "0001", "0000001", power, quality, power || quality ? -55 : 0, barred].join(","));
+  const other = beta ? [lines[4], '1,"4G",100,2,0002,0000002,'+beta.join(",")+",-50,0"] : [];
+  record.atctl.lines = [lines[0], lines[1], ...cells, ...other, "OK"];
+  record.atctl.response = record.atctl.lines.join("\r\n")+"\r\n";
+  return asFile(record);
+}
+
+const outcomes = openViewer();
+const combinations = [];
+for (const power of [-78, -80, -87]) for (const quality of [-9, -12, -14]) {
+  combinations.push(recordedAt("2026-01-15T09:0"+combinations.length, [[100,power,quality]], [-80,-12]));
+}
+await outcomes.pick(combinations);
+expand(outcomes,"pair");
+choose(outcomes,"first-code","00101");
+choose(outcomes,"second-code","00102");
+assert.deepEqual(tableRows(outcomes,"pair-tables").map(r=>r.slice(1)), [
+  ["3回","2 dB","3回","3 dB"], ["3回","—","3回","—"], ["3回","7 dB","3回","2 dB"]
+]);
+assert.deepEqual(tableRows(outcomes,"pair-joint").map(r=>r.slice(1)),
+  Array.from({length:3},()=>["1回","1回","1回"]));
+choose(outcomes,"first-code","00102");
+assert.equal(outcomes.get("pair-joint").textContent,"");
+choose(outcomes,"second-code","00101");
+assert.deepEqual(tableRows(outcomes,"pair-tables")[0].slice(1),["3回","7 dB","3回","2 dB"]);
+
+const periods = openViewer();
+await periods.pick([
+  recordedAt("2026-01-15T09:10", [[100,-80,-10],[5925,-90,-15],[8775,-92,-17]], [-82,-10]),
+  recordedAt("2026-01-16T09:10", [[100,-95,-15],[5925,-65,-5,1],[8775,0,0]], [-80,-10]),
+  recordedAt("2026-01-16T23:01", [[8775,-84,-8],[100,-84,-12]], [-84,-11]),
+  recordedAt("2026-01-16T23:55", [[99999,-90,-16]], [-90,-16]),
+  recordedAt("2026-01-17T00:00", [[99999,-86,-13],[8775,-89,-14]])
+]);
+expand(periods,"frequency-details");
+choose(periods,"frequency-code","00101");
+choose(periods,"frequency-peer","00102");
+choose(periods,"frequency","867.5");
+const choices = periods.get("frequency").children.filter(o=>o.value==="867.5");
+assert.equal(choices.length,1);
+assert.match(choices[0].textContent,/B18・5925.*B26・8775/);
+assert.deepEqual(tableRows(periods,"frequency-results").map(r=>r.slice(1)), [
+  ["2回","1回"],["−82","−95"],["−83","−80"],["1回","0回"],["1回","0回"],["0回","1回"]
+]);
+assert.match(periods.get("frequency-note").textContent,/判定できない 1回/);
+assert.deepEqual(tableRows(periods,"frequency-results",1), [
+  ["2026-01-15","0 / 1","0回","0回","0回"],["2026-01-16","1 / 2","0回","0回","1回"]
+]);
+choose(periods,"frequency-peer","solo");
+assert.deepEqual(tableRows(periods,"frequency-results").map(r=>r.slice(1)), [["3回","1回"],["−84","−95"]]);
+assert.equal(JSON.parse(await periods.save("cells","json")).cells.length,15);
+expand(periods,"time-details");
+const timeRows = () => tableRows(periods,"time-results").filter(r=>r[1].includes("00101"));
+assert.deepEqual(timeRows().map(r=>[r[0], ...r.slice(2)]), [
+  ["00時台","1日","1 / 1","−86","−86","−13"],
+  ["09時台","2日","2 / 2","−87.5","−93.5","−12.5"],
+  ["23時台","1日","2 / 2","−87","−89.4","−13"]
+]);
+assert.deepEqual(tableRows(periods,"time-results").find(r=>r[0]==="00時台" && r[1].includes("00102")).slice(3),
+  ["0 / 1","—","—","—"]);
+choose(periods,"time-unit","day");
+assert.deepEqual(timeRows().map(r=>r[0]),["2026-01-15","2026-01-16","2026-01-17"]);
+periods.get("time-from").value = "23:00";
+periods.get("time-to").value = "01:00";
+periods.get("time-to").events.change();
+assert.deepEqual(timeRows().map(r=>r[0]),["2026-01-16","2026-01-17"]);
+assert.deepEqual(tableRows(periods,"frequency-results")[0].slice(1),["2回","0回"]);
+periods.get("reset-conditions").click();
+assert.equal(timeRows().length,3);
+console.log("PASS directional differences, all nine joint outcomes, same MHz across bands, local hours and dates");
+
+const settings = openViewer();
+await settings.pick([
+  recordedAt("2026-01-15T09:10", [[100,-81,-10]], [-83,-15], "0x0A"),
+  recordedAt("2026-01-15T09:15", [[100,-78,-10]], [-85,-15], "0Xa")
+]);
+assert.equal(settings.get("mask-choice").hidden,true);
+assert.deepEqual(settings.counts(),[2,4,2,4,2,0]);
+await settings.pick([
+  recordedAt("2026-01-15T09:20", [[5925,-99,-15]], [-84,-10], "0x1000000000000001"),
+  recordedAt("2026-01-15T09:25", [[5925,-98,-15]], [-84,-10], null),
+  asFile({context:{...original.context, run_id:"test-0x0A"},scheduled_at:"2026-01-15T09:12:00+09:00",gap:"overlap"})
+]);
+assert.equal(settings.get("mask-choice").hidden,false);
+assert.deepEqual(settings.get("mask-select").children.map(o=>o.value),["","0xa","0x1000000000000001","unknown"]);
+for (const id of ["pair","frequency-details","time-details"]) expand(settings,id);
+choose(settings,"mask-select","0xa");
+// The skipped slot between the two scans breaks both traces.
+assert.deepEqual(settings.counts(),[2,4,0,4,2,0]);
+assert.match(settings.get("coverage").textContent,/未実行 1回/);
+assert.match(settings.get("pair-result").textContent,/2回/);
+assert.equal(tableRows(settings,"time-results")[0][3],"2 / 2");
+assert.equal(tableRows(settings,"frequency-results")[0][1],"2回");
+assert.equal(JSON.parse(await settings.save("cells","json")).cells.length,4);
+choose(settings,"mask-select","0x1000000000000001");
+assert.match(settings.get("coverage").textContent,/未実行 0回/);
+assert.equal(JSON.parse(await settings.save("comparison","json")).coverage.normal_scans,1);
+choose(settings,"mask-select","unknown");
+assert.equal(settings.saveCount("cells"),2);
+settings.get("reset-conditions").click();
+assert.equal(settings.get("mask-select").value,"");
+assert.equal(settings.saveCount("cells"),8);
+await settings.pick([asFile(another)]);
+choose(settings,"site-select","site:another-site");
+assert.equal(settings.get("mask-choice").hidden,true);
+assert.equal(settings.get("mask-select").value,"");
+assert.deepEqual(settings.counts(),[3,3,0,4,4,0]);
+const undated = openViewer();
+await undated.pick([asFile(original.atctl)]);
+expand(undated,"time-details");
+assert.match(undated.get("time-note").textContent,/測定時刻が不明な 1回/);
+assert.equal(undated.get("time-results").textContent,"");
+console.log("PASS equivalent, different and missing LTE masks, scan scopes, gaps, details and reset");
 
 function withReadings(changes) {
   const record = structuredClone(original);
@@ -988,6 +1234,8 @@ assert.deepEqual(noValues.counts(), [1, 0, 0, 2, 0, 2]);
 assert.match(noValues.get("coverage").textContent, /測定成功 1回　欠測 0回/);
 assert.match(noValues.get("decision").textContent, /比較に使える測定値がありません/);
 assert.match(noValues.get("comparison").tBodies[0].textContent, /比較できる値なし/);
+assert.equal(noValues.get("comparison").tBodies[0].children[0].children[3].children[1].textContent,"—");
+assert.equal(noValues.get("frequency-details").hidden,true);
 assert.equal(JSON.parse(await noValues.save("comparison", "json")).comparison[0].rsrp_max_dbm, null);
 assert.ok(noValues.get("show-excluded").hidden);
 assert.equal(noValues.get("raw").tHead.children[0].children.length, 18);
@@ -1002,6 +1250,7 @@ assert.equal(partialZeros.get("exclusion-notice").hidden, true);
 const unfiltered = JSON.parse(await partialZeros.save("comparison", "json")).comparison;
 assert.deepEqual(unfiltered.map(r => [r.plmn, r.rsrp_max_dbm, r.rsrq_median_db]),
   [["00102", 0, 0], ["00103", 0, 0], ["00101", -74, -5]]);
+assert.deepEqual([unfiltered[2].rsrq_min_db,unfiltered[2].rsrq_max_db],[-10,0]);
 const manyZeros = openViewer();
 const zeroScans = await Promise.all(Array.from({length: 51}, async (_, i) => {
   const sample = JSON.parse(await scanAt(i * 120).text());

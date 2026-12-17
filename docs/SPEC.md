@@ -5046,14 +5046,24 @@ networks (including forbidden and unknown) and all measured networks. With
 no list or several unselected lists, show all measured networks and explain
 how to enable the other scopes. Link to the applicable query and keep
 inspection of another list independent. A list alone can be inspected and
-saved. **条件をリセット** restores the initial time and network filters for
-the selected site. See the [MOJ filter pattern](https://design-patterns.service.justice.gov.uk/components/filter/).
+saved. When the selected site and period contain different LTE band masks,
+show the recorded masks and scan counts under **比較条件**. Allow filtering
+by one mask. Treat equivalent hexadecimal values as one mask and keep
+unknown values separate. Include a gap under a specific mask only when
+its run identifies that mask. **条件をリセット** restores all masks and the
+initial time and network filters for the selected site. See the
+[MOJ filter pattern](https://design-patterns.service.justice.gov.uk/components/filter/).
 
 Put network name and PLMN, observations out of successful scans, median,
-minimum and maximum RSRP and median RSRQ together. Show units, observation
+P10, minimum and maximum RSRP and median RSRQ together. Compute P10 by
+linear interpolation at zero-based position `(n - 1) / 10` in the ascending
+per-scan RSRP representatives ([NIST, R7](https://www.itl.nist.gov/div898/handbook/prc/section2/prc262.htm)).
+Show a dash for no observations. Show units, observation
 coverage and the actual time span. Do not promote a winner or assign scores.
 Keep the weakest observation time, RSRQ range and barred-only counts in
-details. One observation cannot establish stability. Explain missing data,
+details. The quality range covers every tied strongest cell. The charts
+and medians use one representative per scan. One observation cannot
+establish stability. Explain missing data,
 invalid selections and how to recover. Keep each record on one row, use
 consistent units, align numbers and contain horizontal overflow within
 tables. See the [UK Analysis Function table guidance](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-tables/)
@@ -5072,11 +5082,35 @@ Allow returning to the comparison with its conditions intact. See
 and W3C guidance on [chart descriptions](https://www.w3.org/WAI/tutorials/images/complex/)
 and [keyboard access](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html).
 
-For two networks use only shared scans. Show names and PLMNs, counts in
-each direction and ties, and the values and differences by scan for both
-metrics. Keep the distribution of differences and time-of-day counts for
-long series available in details. Let users inspect bands for a selected
-network. Each of the network, band, operator and cell tables displays its
+Keep the following analyses under **詳細な比較**, following the
+[ONS guidance on prioritising information](https://service-manual.ons.gov.uk/data-visualisation/guidance/dashboards).
+
+- For two networks use only [paired observations](https://www.itl.nist.gov/div898/handbook/prc/section3/prc311.htm)
+  from the same scan. Show counts and the median absolute difference in dB
+  separately for each direction of each metric. Count ties separately.
+  Cross-tabulate the three strength outcomes and three quality outcomes,
+  counting each paired scan once. Keep the signed differences, per-scan
+  results and time-of-day counts for long series.
+- Group scans by whether an eligible cell of the selected PLMN was observed
+  at the selected downlink frequency. Count the frequency once per scan,
+  including when different EARFCNs map to the same MHz value
+  ([3GPP TS 36.101 §5.7.3](https://www.etsi.org/deliver/etsi_ts/136100_136199/136101/18.09.00_60/ts_136101v180900p.pdf#page=194)).
+  Leave absence unclassified if an eligible channel cannot be mapped.
+  Compare the whole network's median RSRP in each group. With a peer,
+  use only paired scans for both medians and the strength counts.
+  When several dates are available, break down scans without that
+  frequency by date. Keep per-band comparisons independent.
+- Group successful scans by the recorded local finish hour across dates
+  or by finish date. For each network show days measured, observations
+  out of successes, median and P10 RSRP and median RSRQ. Keep undated
+  observations out of these groups and report their count.
+
+Apply the site, time, mask and network selection consistently across the
+comparison, trends, details and matching source rows. P10 and the new
+detail breakdowns are for display. Use simple tables with
+[row and column headers](https://www.w3.org/WAI/tutorials/tables/two-headers/)
+and [local scrolling](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
+Each of the network, band, operator and cell tables displays its
 save count with CSV, TSV and JSON controls. Save the matching rows across
 all pages. Keep filters local to the corresponding table, export columns
 and file names unchanged. See [Digital Agency table controls](https://design.digital.go.jp/dads/components/table-control/).

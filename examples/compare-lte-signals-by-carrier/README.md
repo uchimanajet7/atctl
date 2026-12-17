@@ -231,31 +231,54 @@ Opening scans alone lets you compare all observed networks.
 ## Read and export the results
 
 1. Under **比較条件**, select one site if several are present. Check **期間・時間帯**
-   (Date and time range). The last date is included, the daily end time is
-   excluded. **条件をリセット** restores the full period and the initial network
-   filter at that site. With several operator lists, choose one in
+   (Date and time range). The date range includes the last day. The daily
+   time range excludes the end time. When scan ranges differ, use
+   **走査対象の4Gバンド** to select one LTE band mask (`lte_mask`).
+   Unknown masks form a separate group. **条件をリセット** restores the
+   full period, all masks and the initial network filter at that site.
+   With several operator lists, choose one in
    **比較に使う事業者一覧**. Inspecting or saving another query under
    **事業者一覧の照会結果** leaves the active filter intact. A list alone can
    also be inspected and saved.
-2. Under **キャリア別の比較**, compare the observation counts, median, minimum
-   and maximum RSRP and median RSRQ. **観測 2/2回** means that both successful
+2. Under **キャリア別の比較**, compare observation counts, strength (RSRP)
+   and quality (RSRQ). **観測 2/2回** means that both successful
    scans yielded a representative value for that network. One observation
-   cannot show variability. The viewer takes the strongest eligible,
+   cannot show variability. Use median RSRP for typical reception, **P10**
+   for weaker reception and the minimum for rare drops. P10 is the 10th
+   percentile of the observed values, computed by
+   [linear interpolation (R7)](https://www.itl.nist.gov/div898/handbook/prc/section2/prc262.htm).
+   The viewer takes the strongest eligible,
    unbarred cell (CBA=0) per PLMN per scan and the median RSRQ of tied
-   strongest cells. Expand the details below the table for the time of
-   weakest reception, quality range and barred-only counts.
+   strongest cells. The quality range below the table includes all tied
+   strongest cells. The same section shows the time of weakest reception
+   and the number of scans with only barred cells.
 3. Under **電波の推移**, switch between strength and quality. All charts for
    a metric share the same scales. Select a point by click, Enter or Space,
    or select the weakest time in the details to see the original cells for
    that scan and network. **比較に戻る** returns to your place.
-4. Under **詳細な比較**, select two networks. Compare counts in each direction,
-   ties and per-scan differences for scans with both observations.
-   Use **周波数帯別の比較** to inspect bands for a selected network.
+4. Under **詳細な比較**, explore how the results vary at your site.
+   - **同じ測定で2つのネットワークを比較** uses scans with observations for
+     both networks. For strength and quality, check how often each network
+     led, the median margin in dB when it led, and how often they tied.
+     In the joint table, rows show which network was stronger and columns
+     show which had higher quality.
+   - **特定の周波数を観測した回としなかった回を比較** groups scans by
+     whether the selected network had an eligible cell at a given downlink
+     frequency. Compare strength across the entire network in each group.
+     A frequency shared by several bands counts once per scan. Scans
+     with an indeterminate result are excluded. Select a second network
+     to limit the analysis to shared scans. For multiple dates, check the
+     daily breakdown of scans without the frequency.
+   - **時間帯別・日別の比較** groups successful scans by local hour across
+     dates or by day using the recorded finish time. Undated scans are
+     excluded. Use **周波数帯別の比較** for strength and quality by band.
 5. Check **保存対象** (Rows to save) before saving CSV, TSV or JSON from
    the network, band, operator or source table. All matching pages are
    included. Band and source filters apply only to their respective tables.
    Select source rows by scan finish time and network. The exported
-   `cycle` numbers all scans loaded for the site.
+   `cycle` numbers all scans loaded for the site. P10 and the paired,
+   frequency-presence, hourly and daily breakdowns are available on
+   screen only. The saved columns stay the same.
 
 Radio measurements alone cannot establish whether a network will accept the
 SIM or what throughput it will deliver. Dated folders contain `lte-scan-*.json`,
