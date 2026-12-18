@@ -12,7 +12,7 @@ const [markup, script] = html.split(/<script>|<\/script>/);
 const favicon = markup.match(/<link rel="icon" [^>]*href="([^"]+)"/)?.[1];
 assert.equal(favicon, "./favicon.svg");
 const title = markup.match(/<h1>([\s\S]*?)<\/h1>/)[1].trim().replace(/>\s+</g, "><");
-assert.equal(title, `<img src="${favicon}" alt=""><span>4Gの電波をキャリア別に比較する</span>`);
+assert.equal(title, `<img src="${favicon}" alt=""><span>4G（LTE）の電波をキャリア別に比較する</span>`);
 assert.match(markup, /img-src [^;]*\bfile:/);
 assert.match(await readFile(new URL(favicon, root), "utf8"), /<svg\b/);
 assert.doesNotMatch(markup, /id="count-points"/);
@@ -138,6 +138,9 @@ for (const source of ["README.md", "README-ja.md"]) {
   for (const label of ["重ねて比較", "個別に表示", "前の測定", "次の測定", "この2つのネットワークを詳しく比較"]) {
     assert.ok(content.includes(label) && markup.includes(label), source + " missing chart operation " + label);
   }
+  const chartGuide = content.slice(content.indexOf("重ねて比較"),content.indexOf("この2つのネットワークを詳しく比較"));
+  assert.match(chartGuide, source === "README-ja.md" ? /引き出し線[\s\S]+画面が狭/ : /connectors[\s\S]+narrow/);
+  assert.match(chartGuide, source === "README-ja.md" ? /重なる区間[\s\S]+チェックしたネットワーク/ : /segments[\s\S]+checked network/);
   for (const [, href] of content.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
     const target = new URL(href, root);
     if (target.protocol === "file:") await access(target);
@@ -261,6 +264,11 @@ class Element {
   scrollIntoView() {}
   remove() {}
   click() { this.onclick?.(); }
+  // Fixed font metrics for geometry tests. Check the actual font in Chrome.
+  getBBox() {
+    assert.equal(this.tag,"text");
+    return {x:0, y:-8, width:[...this.textContent].length * 9, height:16};
+  }
   getBoundingClientRect() { return {left: 10, width: Number(this.attrs.viewBox.split(" ")[2])}; }
 }
 
@@ -361,9 +369,12 @@ function openViewer() {
         assert.equal(marks.filter(m=>m.attrs["data-plmn"]===row.dataset.plmn).length, parseInt(expected,10));
       }
     }
-    if (figures.length) assert.equal(figures.length, rows("comparison"));
+    const comparison = get("comparison").tBodies[0].children;
+    const checked = new Set(trendBoxes({get}).filter(box=>box.checked).map(box=>box.value));
+    const visible = get("trend-networks").hidden ? comparison : comparison.filter(row=>checked.has(row.dataset.plmn));
+    if (figures.length) assert.equal(figures.length, visible.length);
     for (const [i, figure] of figures.entries()) {
-      const cells = get("comparison").tBodies[0].children[i].children;
+      const cells = visible[i].children;
       const [caption] = figure.children;
       assert.equal(cells.length, 7);
       const [observed, successful] = cells[1].children[1].textContent.split(" / ");
@@ -603,7 +614,11 @@ function setSeries(page, codes) {
     box.checked = !box.checked;
     box.onchange();
   }
-  assert.deepEqual(trendRows(page).map(r => r.dataset.plmn).sort(), [...codes].sort());
+  if (page.get("trend-overlay").checked) {
+    assert.deepEqual(trendRows(page).map(r => r.dataset.plmn).sort(), [...codes].sort());
+  } else {
+    assert.deepEqual(descendants(page.get("plots"),"plot").map(f=>f.children[0].textContent.match(/(\d{5,6})観測/)[1]).sort(), [...codes].sort());
+  }
 }
 function moveCursor(chart, key) {
   let handled = false;
@@ -611,6 +626,29 @@ function moveCursor(chart, key) {
   assert.ok(handled);
 }
 const position = mark => mark.attrs.transform.match(/translate\(([^ ]+) ([^)]+)\)/).slice(1).map(Number);
+
+function checkEndLabels(chart, codes) {
+  const names = descendants(chart, "series-name").sort((a,b) => a.attrs.y - b.attrs.y);
+  const leaders = descendants(chart, "series-leader");
+  const [,,width,height] = chart.attrs.viewBox.split(" ").map(Number);
+  const right = +descendants(chart,"gridline")[0].attrs.x2;
+  assert.deepEqual(names.map(n=>n.attrs["data-plmn"]).sort(), [...codes].sort());
+  assert.equal(leaders.length,codes.length);
+  const marks = descendants(chart,"sample");
+  for (const [i,label] of names.entries()) {
+    const code = label.attrs["data-plmn"], y = +label.attrs.y;
+    assert.ok(label.textContent.endsWith("（"+code+"）") || label.textContent===code);
+    assert.ok(+label.attrs.x + label.getBBox().width <= width && y>=8 && y<=height-8);
+    if (i) assert.ok(y - names[i-1].attrs.y >= 21, "label spacing "+(y - names[i-1].attrs.y)+"px");
+    const line = leaders.find(n => n.attrs["data-plmn"]===code).attrs;
+    const end = marks.findLast(n => n.attrs["data-plmn"]===code);
+    assert.deepEqual([+line.x1,+line.y1],position(end));
+    assert.equal(+line.x1,right);
+    assert.equal(+line.y2,y);
+    assert.ok(+line.x2 > right && +line.x2 < +label.attrs.x);
+    assert.equal(line.style,end.attrs.style);
+  }
+}
 
 // Check both the drawn coordinates and the pinned readout against the
 // independent per-scan calculation. Do not print the input or its identifiers.
@@ -628,6 +666,25 @@ function checkRecordedTrends(page, networks, comparison, records) {
     sampleNames.add(r.operator_name);
     return true;
   }).slice(0, 3).map(r => r.plmn);
+  const complete = starts.length>1 && starts.at(-1)>starts[0] && !records.some(r=>r.gap) &&
+    codes.every(c=>networks.get(c).size===starts.length && [...networks.get(c).values()].every(p=>p.time));
+  function checkGroups(selected,metric) {
+    const groups=[];
+    for (const code of selected) {
+      const equal = groups.find(group=>[...networks.get(code)].every(([i,p])=>
+        networks.get(group[0]).get(i)?.[metric]===p[metric]));
+      if (equal) equal.push(code);
+      else groups.push([code]);
+    }
+    const lines = get("trend-overlap").textContent.split("\n").filter(line=>line.includes("は全"));
+    const matches = groups.filter(group=>group.length>1);
+    assert.equal(lines.length,matches.length);
+    for (const group of matches) {
+      assert.ok(lines.some(line=>group.every(c=>line.includes(c)) &&
+        line.includes("全"+starts.length+"回の"+(metric==="quality"?"品質":"強さ"))));
+    }
+    return groups;
+  }
   function checkValues(selected, metric) {
     const plots = get("plots");
     const charts = plots.children.flatMap(item => item.tag === "svg" ? [item] : item.children.filter(c => c.tag === "svg"));
@@ -647,6 +704,7 @@ function checkRecordedTrends(page, networks, comparison, records) {
         assert.ok(Math.abs(a + (y - base) * (b - a) / (next - base) - point[metric]) < 1e-6);
       }
       if (!plots.classList.contains("overlay")) continue;
+      if (complete && get("trend-label-hint").hidden) checkEndLabels(chart,selected);
       moveCursor(chart,"Home");
       const cycles = new Set();
       const [axis] = descendants(chart,"gridline");
@@ -683,6 +741,35 @@ function checkRecordedTrends(page, networks, comparison, records) {
     setSeries(page, codes);
     assert.equal(descendants(get("plots"),"sample").length, count);
     checkValues(codes, metric);
+    if (complete) {
+      const groups=checkGroups(codes,metric);
+      const distinct=groups.map(g=>g[0]);
+      const shared=groups.find(g=>g.length>1);
+      const selections=[distinct.slice(0,4)];
+      if (shared) selections.push([...shared.slice(0,2), ...distinct.filter(c=>!shared.includes(c)).slice(0,2)]);
+      for (const selection of selections) {
+        setSeries(page,selection);
+        checkValues(selection,metric);
+        checkGroups(selection,metric);
+        const pinned=get("trend-time").textContent;
+        changeTrend(page,"trend-layout","separate");
+        assert.equal(get("plots").children.length,selection.length);
+        assert.equal(get("trend-overlap").textContent+get("trend-equal").textContent,"");
+        checkValues(selection,metric);
+        changeTrend(page,"trend-layout","overlay");
+        assert.equal(get("trend-time").textContent,pinned);
+        assert.equal(trendRows(page).length,selection.length);
+        page.resize(288);
+        assert.equal(get("trend-label-hint").hidden,false);
+        assert.equal(descendants(get("plots"),"series-name").length,0);
+        assert.equal(trendRows(page).length,selection.length);
+        assert.equal(get("trend-time").textContent,pinned);
+        page.resize(1080);
+        checkGroups(selection,metric);
+      }
+      setSeries(page,codes);
+      console.log("PASS",metric,codes.length,"networks,",groups.length,"distinct traces,",selections.length,"subset round trips");
+    }
   }
   if (named.length === 3) {
     setSeries(page, named);
@@ -693,9 +780,7 @@ function checkRecordedTrends(page, networks, comparison, records) {
     assert.equal(descendants(get("plots"),"series-name").length, 0);
     assert.equal(get("trend-time").textContent, selected);
     page.resize(1080);
-    const names = descendants(get("plots"),"series-name");
-    const ys = names.map(n => +n.attrs.y).sort((a,b) => a-b);
-    assert.ok(ys.every((y,i) => i === 0 || y - ys[i-1] >= 21));
+    if (complete && get("trend-label-hint").hidden) checkEndLabels(get("plots").children[0],named);
     console.log("PASS three named networks,", descendants(get("plots"),"sample").length, "RSRP points");
   }
   console.log("PASS individual and overlaid coordinates and pinned values,", count, "per metric");
@@ -843,6 +928,9 @@ for (const [via, load] of Object.entries(imports)) {
   checkGuidance(p.get, true);
   assert.equal(p.get("message").textContent, "");
   assert.deepEqual(p.counts(), demoModes.eligible, "initial filter via " + via);
+  assert.equal(p.get("operators").tBodies[0].children[0].children[4].textContent, "LTE（7）");
+  assert.match(p.get("operator-summary").textContent, /LTEのネットワーク2件/);
+  assert.ok(p.get("raw").tBodies[0].children[0].children.some(cell => cell.textContent === "4G"));
   for (const [mode, counts] of Object.entries(demoModes)) {
     p.mode(mode);
     assert.equal(p.get("trend-layout").hidden, mode==="eligible");
@@ -870,6 +958,7 @@ assert.deepEqual(reference.get("eligible/bands").bands.map(
   r => [r.band, r.strongest_scans]), [["B1", 5], ["B3", 0]]);
 assert.deepEqual(reference.get("eligible/operators").operators.map(
   r => r.operator_status), [1, 3]);
+assert.ok(reference.get("eligible/cells").cells.every(row => row.rat === "4G"));
 assert.deepEqual(reference.get("eligible/cells").cells.map(
   r => r.rssi_dbm), [-59, -66, -61, -66, -55, -65, -62, -68, -60, -66]);
 
@@ -953,10 +1042,12 @@ const initialStyles = styles();
 assert.equal(new Set(initialStyles.map(s=>s[1])).size,3);
 assert.equal(new Set(initialStyles.map(s=>s[2])).size,3);
 assert.ok(graph("trend-overlay").checked && graph("axis-finish").checked);
-assert.equal(graph("trend-count").textContent,"3 / 3");
+assert.equal(graph("trend-count").textContent,"3件中3件を選択");
 assert.equal(chart().attrs.role,"slider");
 assert.equal(chart().attrs["aria-valuemax"],"5");
-assert.equal(descendants(chart(),"series-name").length,3);
+checkEndLabels(chart(),["00101","00102","00103"]);
+assert.ok(graph("trend-label-hint").hidden);
+assert.equal(graph("trend-overlap").textContent+graph("trend-equal").textContent,"");
 assert.ok(graph("trend-prev").disabled && graph("trend-pair").hidden);
 const middle = descendants(chart(),"sample").find(m => m.attrs["data-cycle"]==="3");
 const x = position(middle)[0];
@@ -969,6 +1060,9 @@ changeTrend(overlay,"trend-axis","elapsed");
 assert.equal(graph("trend-time").textContent,"開始から10分　測定3回目");
 overlay.resize(288);
 assert.equal(descendants(chart(),"series-name").length,0);
+assert.equal(descendants(chart(),"series-leader").length,0);
+assert.equal(graph("trend-label-hint").hidden,false);
+assert.equal(trendRows(overlay).length,3);
 assert.equal(chart().attrs.viewBox,"0 0 288 226");
 assert.equal(graph("trend-time").textContent,"開始から10分　測定3回目");
 changeTrend(overlay,"metric","quality");
@@ -976,18 +1070,31 @@ assert.deepEqual(valuesAtCursor(),{"00101":"−9","00102":"−17","00103":"−11
 assert.match(chart().attrs["aria-valuetext"],/10分.*Alpha.*−9 dB/);
 assert.deepEqual(styles(), initialStyles);
 overlay.resize(1080);
+assert.ok(graph("trend-label-hint").hidden);
+checkEndLabels(chart(),["00101","00102","00103"]);
 moveCursor(chart(),"End");
 assert.ok(graph("trend-next").disabled);
+assert.equal(graph("trend-overlap").textContent+graph("trend-equal").textContent,"");
 moveCursor(chart(),"ArrowLeft");
 assert.match(graph("trend-time").textContent,/15分/);
+assert.match(graph("trend-equal").textContent,/Beta（00102）とAlpha（00101）の品質が同じ/);
+assert.equal(graph("trend-overlap").textContent,"");
 graph("trend-prev").click();
+assert.equal(graph("trend-equal").textContent,"");
 const pairBefore = [graph("first-code").value, graph("second-code").value];
 setSeries(overlay, ["00101","00103"]);
 assert.equal(graph("trend-pair").hidden,false);
 assert.deepEqual([graph("first-code").value, graph("second-code").value], pairBefore);
 changeTrend(overlay,"trend-layout","separate");
-assert.equal(graph("plots").children.length,3);
+assert.equal(graph("plots").children.length,2);
+assert.equal(graph("trend-networks").hidden,false);
+assert.equal(graph("trend-count").textContent,"3件中2件を選択");
+assert.deepEqual(overlay.counts().slice(0,3),[3,10,8]);
+setSeries(overlay,["00102","00103"]);
+setSeries(overlay,["00101","00103"]);
 changeTrend(overlay,"trend-layout","overlay");
+assert.equal(graph("trend-time").textContent,"開始から10分　測定3回目");
+checkEndLabels(chart(),["00101","00103"]);
 assert.deepEqual(valuesAtCursor(),{"00101":"−9","00103":"−11"});
 assert.ok((await allExports()).every((v,i) => v === initialExports[i]));
 graph("trend-pair").click();
@@ -1030,8 +1137,30 @@ for (const size of [4,5]) {
   }
   assert.ok(page.get("trend-axis").hidden && page.get("trend-prev").hidden);
   assert.equal(descendants(page.get("plots"),"series-name").length,0);
+  assert.equal(page.get("trend-overlap").textContent,"");
+  assert.match(page.get("trend-equal").textContent,/Alpha（00101）.*Alpha（00104）/);
   assert.equal(descendants(page.get("plots"),"sample").length,size);
   assert.equal(new Set(trendRows(page).map(r=>r.children[0].textContent)).size,size);
+}
+// Stack eight labels at precisely the same endpoint. Every PLMN still
+// needs a distinct label even when one polyline covers the others.
+const dense = openViewer();
+const stacked = await Promise.all(demoScans.slice(0,2).map(async file=>{
+  const record=JSON.parse(await file.text()), lines=record.atctl.lines;
+  for (let i=4;i<=10;i++) lines.splice(-1,0,lines[1].replace("00101",String(100+i).padStart(5,"0")),lines[2]);
+  record.atctl.response=lines.join("\r\n")+"\r\n";
+  return asFile(record);
+}));
+await dense.pick(stacked);
+assert.equal(dense.get("plots").children.length,10);
+changeTrend(dense,"trend-layout","overlay");
+const denseCodes = trendBoxes(dense).map(b=>b.value);
+for (const codes of [denseCodes.slice(0,4),denseCodes]) {
+  setSeries(dense,codes);
+  assert.equal(dense.get("trend-label-hint").hidden,true);
+  checkEndLabels(dense.get("plots").children[0],codes);
+  assert.equal(dense.get("trend-overlap").textContent.split("\n").length,1);
+  assert.match(dense.get("trend-overlap").textContent,/全2回の強さ/);
 }
 const mixedRuns = openViewer();
 await mixedRuns.pick([samples[1],asFile({...original,context:{...original.context,run_id:"another-run"}})]);
@@ -1579,9 +1708,66 @@ assert.equal(descendants(gap.get("plots"),"selected-point").length,3);
 
 // Only the valid sample contributes cells. Skipped/uncertain slots have no
 // modem response, whereas errors and timeouts have their own scan records.
-const slot = (gap, minute) => asFile({
-  context: original.context, scheduled_at: "2026-01-15T09:0" + minute + ":00.000+09:00", gap
+const slot = (gap, minute, context=original.context) => asFile({
+  context, scheduled_at: "2026-01-15T09:0" + minute + ":00.000+09:00", gap
 });
+// Full traces, one shared section, separate sections, an endpoint-only
+// tie and a crossing. All comparisons use synthetic PLMNs and files in memory.
+const tieScan = (minute,a,b,aq=-9,bq=-12,barred=0) =>
+  recordedAt("2026-01-15T09:0"+minute, [[100,a,aq,barred]], [b,bq]);
+const tied = openViewer();
+await tied.pick([tieScan(0,-75,-75), tieScan(1,-80,-80), tieScan(2,-81,-81,-10,-10)]);
+const ties = tied.get, tiedChart = () => ties("plots").children[0];
+checkEndLabels(tiedChart(),["00101","00102"]);
+assert.match(ties("trend-overlap").textContent,/Alpha（00101）とBeta（00102）は全3回の強さが同じ/);
+assert.equal(ties("trend-equal").textContent,"");
+const ends = descendants(tiedChart(),"series-leader").map(l=>l.attrs);
+assert.equal(ends[0].y1,ends[1].y1);
+assert.notEqual(ends[0].y2,ends[1].y2);
+moveCursor(tiedChart(),"End");
+changeTrend(tied,"metric","quality");
+checkEndLabels(tiedChart(),["00101","00102"]);
+assert.equal(ties("trend-overlap").textContent,"");
+assert.match(ties("trend-equal").textContent,/品質が同じ/);
+assert.equal(descendants(tiedChart(),"selected-point").length,2);
+setSeries(tied,["00101"]);
+assert.equal(ties("trend-overlap").textContent+ties("trend-equal").textContent,"");
+
+const sections=openViewer(), section=sections.get;
+await sections.pick([tieScan(0,-80,-75),tieScan(1,-78,-85),tieScan(2,-80,-80),
+  tieScan(3,-81,-81),tieScan(4,-84,-84),tieScan(5,-78,-90)]);
+assert.match(section("trend-overlap").textContent,/^3〜5回目は.*の線が重なっています。$/);
+assert.equal(section("trend-equal").textContent,"");
+section("time-from").value="09:02";
+section("time-to").value="09:05";
+section("time-from").events.change();
+assert.match(section("trend-overlap").textContent,/全3回の強さ/);
+changeTrend(sections,"metric","quality");
+assert.equal(section("trend-overlap").textContent+section("trend-equal").textContent,"");
+
+const broken=openViewer();
+await broken.pick([tieScan(0,-80,-80), tieScan(1,-81,-81),tieScan(2,-70,-85),
+  tieScan(3,-90,-90),tieScan(4,-89,-89),tieScan(5,0,-75,0,-8)]);
+const br=broken.get;
+assert.equal(br("trend-overlap").textContent,"");
+assert.match(br("trend-equal").textContent,/^1〜2回目は.*の線が重なって/);
+br("trend-next").click();
+br("trend-next").click();
+assert.equal(br("trend-equal").textContent,"");
+br("trend-next").click();
+assert.match(br("trend-equal").textContent,/^4〜5回目は.*の線が重なって/);
+moveCursor(br("plots").children[0],"End");
+checkEndLabels(br("plots").children[0],["00102"]);
+assert.equal(br("trend-equal").textContent,"");
+assert.equal(trendRows(broken).find(r=>r.dataset.plmn==="00101").children[1].textContent,"—");
+const tieGap=openViewer(), firstTie=tieScan(0,-83,-83);
+await tieGap.pick([firstTie,slot("conditions",1,JSON.parse(await firstTie.text()).context),tieScan(2,-84,-84),
+  tieScan(3,-85,-85,-10,-10,1),tieScan(4,-92,-92)]);
+assert.equal(tieGap.get("trend-overlap").textContent,"");
+assert.match(tieGap.get("trend-equal").textContent,/この測定では.*強さが同じ/);
+assert.doesNotMatch(tieGap.get("trend-equal").textContent,/重なって/);
+console.log("PASS shared endpoints, complete traces, crossings, shared intervals, filters, excluded values and gaps");
+
 for (const [status, label] of [["error", "エラー"], ["timeout", "タイムアウト"]]) {
   const failed = structuredClone(original);
   failed.result = failed.atctl.status = status;

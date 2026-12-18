@@ -47,7 +47,7 @@ name = "band-scan-lte-quectel"
 command = 'AT+QOPSCFG="scancontrol",2'
 categories = ["network", "modem"]
 
-# Mode 3 selects all 2G/3G/4G bands. To restore a custom configuration, use
+# Mode 3 selects all 2G, 3G and 4G (LTE) bands. To restore a custom configuration, use
 # AT+QOPSCFG="scancontrol",<RAT>,<GW_band>,<LTE_band>,<TDS_band> with the
 # write masks for the original bands, then compare the readback (Quectel §6.13).
 [[presets]]

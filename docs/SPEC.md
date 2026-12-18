@@ -4841,6 +4841,11 @@ loaders for preset and Sequence discovery, simulate device operations and
 exercise the viewer with synthetic records. See the
 [development guide](DEVELOPMENT.md#lte-comparison-example).
 
+Introduce the radio technology as 4G（LTE） in Japanese and 4G (LTE) in
+English. Use LTE in scan settings, progress messages and network labels.
+Preserve the modem's `"4G"` value from `AT+QOPS` in recordings, the raw
+cell table and its `rat` exports.
+
 For this example, the three scripts must describe the operation in Japanese
 and identify the reviewed AT command when starting a single preset. Distinguish
 checks, changes, unchanged settings and outcomes. Group repeated pre-scan
@@ -5095,11 +5100,35 @@ Four is a [readability guideline](https://analysisfunction.civilservice.gov.uk/p
 not a selection limit. Use [radio buttons](https://design.digital.go.jp/dads/components/radio/usage/)
 for **重ねて比較** and **個別に表示**, the metric and the time axis.
 Use [checkboxes](https://design.digital.go.jp/dads/components/checkbox/usage/)
-in the overlay legend. Show the selected count and prompt for a selection
-when empty. Keep a PLMN's color and symbol stable while exploring the site.
-Use [direct labels](https://service-manual.ons.gov.uk/data-visualisation/build-specifications/chart-elements)
-at the right edge when they fit without overlap. The legend and the
-selected scan's values must work at narrow widths and without color.
+in the overlay legend. Show how many of the observed networks are selected
+and prompt for a selection when empty. Once the user chooses networks,
+keep that selection and the controls in both layouts. Give each selected
+PLMN its own individual chart, even when its values match another's.
+Preserve the metric, time axis, common scales and pinned scan across layout
+changes. Keep a PLMN's color and symbol stable while exploring the site.
+
+For a timed overlay spanning multiple instants, label each network with
+a value at the final scan. Keep the other labels if one value is missing.
+Arrange [direct labels](https://service-manual.ons.gov.uk/data-visualisation/build-specifications/chart-elements)
+in endpoint order. [Space nearby labels apart](https://helpcenter.flourish.studio/hc/en-us/articles/12028196118287-How-to-add-line-and-data-point-labels)
+and use [connectors](https://api.highcharts.com/highcharts/plotOptions.series.label.connectorAllowed)
+to the true endpoints, including a shared endpoint. Never shift measurements.
+When the labels would leave too little horizontal space, omit them and
+point to the legend above and the values below. Keep the PLMN and values
+readable [without color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)
+and preserve focus and the pinned scan when resizing.
+
+Use the selected metric's exact per-scan representatives for the selected
+networks and period. [Annotate](https://service-manual.ons.gov.uk/data-visualisation/guidance/annotations)
+identical lines by network group and number of scans. Reserve a whole-period
+match for a complete, connected series. For partial overlaps, identify the
+scan range where both ends of each connected segment match. Keep long
+series readable by showing multiple ranges in the context of the pinned
+scan. Identify networks with equal values at that scan beside the table.
+Avoid repeating a whole-period match in the readout. A shared endpoint
+alone does not imply a shared line. Ignore crossings between scans, missing
+or excluded values and gaps. Recompute the notices with the data, filters,
+selection, axis and metric. Omit notices when they do not apply.
 
 Use measurement finish time by default. Offer **経過時間** when the
 displayed scans have start times and share a known recording run. Use
@@ -5123,8 +5152,11 @@ and [keyboard access](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html)
 
 The fictional sample must demonstrate a change of leader and a recovery
 in the same run. Verify both layouts against the same saved records,
-including identical trajectories, irregular times, gaps, navigation
-and unchanged exports under graph-only selections.
+including identical trajectories, shared segments, isolated ties, irregular
+times, gaps, navigation and unchanged exports under graph-only selections.
+Check label identities, counts, bounds, separation and connector endpoints
+on wide charts, and legend, guidance and table access on narrow charts.
+Cover pointer, touch and keyboard selection and switching between layouts.
 
 Keep the following analyses under **詳細な比較**, following the
 [ONS guidance on prioritising information](https://service-manual.ons.gov.uk/data-visualisation/guidance/dashboards).

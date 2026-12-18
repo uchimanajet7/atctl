@@ -1,4 +1,4 @@
-# Compare LTE signals by carrier using SORACOM Onyx
+# Compare 4G (LTE) signals by carrier using SORACOM Onyx
 
 [日本語](README-ja.md) · [Back to atctl](../../README.md)
 
@@ -50,6 +50,12 @@ Under **電波の推移** (Signal trends), the three lines share one chart.
 Select **経過時間** (Elapsed time) and choose **scan 3 at 10 minutes**.
 Alpha (−78 dBm) is stronger than Gamma (−86 dBm) and Beta (−96 dBm).
 Choose **次の測定** (Next scan) to see Beta regain the lead at 15 minutes.
+
+With **scan 4 at 15 minutes** still selected, switch to **品質（RSRQ、dB）**
+(Signal quality). Alpha and Beta both measured −13 dB, so their points
+overlap. A note below the chart identifies the tie, and the table shows
+both readings. Choose **個別に表示** (Individual charts) to see all three
+networks separately on the same scale.
 
 | Filter | Comparison rows | Observations per network | Source rows |
 |---|---:|---:|---:|
@@ -239,7 +245,7 @@ Opening scans alone lets you compare all observed networks.
 1. Under **比較条件**, select one site if several are present. Check **期間・時間帯**
    (Date and time range). The date range includes the last day. The daily
    time range excludes the end time. When scan ranges differ, use
-   **走査対象の4Gバンド** to select one LTE band mask (`lte_mask`).
+   **走査対象のLTEバンド** to select one LTE band mask (`lte_mask`).
    Unknown masks form a separate group. **条件をリセット** restores the
    full period, all masks and the initial network filter at that site.
    With several operator lists, choose one in
@@ -265,10 +271,20 @@ Opening scans alone lets you compare all observed networks.
      **重ねて比較** and check the networks you want. Use the PLMN to tell
      identical names apart. There is no selection limit. These choices leave
      filters and exports unchanged. A single network gets an individual chart.
+   - Follow the connectors to read names when line ends are close together.
+     A network without a value at the final scan has no end label. On narrow
+     screens, check the list above the chart and the table below for names.
+   - Networks with identical readings can look like a single line. Look above
+     the chart for a match across the whole period or a single shared segment.
+     For multiple segments, select a scan to see the relevant intervals
+     beside the table. A match at just one scan is shown there too.
+     Switch to **個別に表示** to see each checked network on the same scale
+     in its own chart.
    - Click or tap the chart to pin a scan. The table below shows the values
      at the vertical line. Use the left and right arrow keys on the chart or
-     **前の測定** and **次の測定** to step between scans. Switching metrics
-     keeps the scan selected. With two networks checked, use
+     **前の測定** and **次の測定** to step between scans. The same scan stays
+     selected when you change metrics or return from individual charts.
+     With two networks checked, use
      **この2つのネットワークを詳しく比較** to open their detailed comparison.
    - The horizontal axis starts in **測定終了時刻** (Scan finish time).
      For multiple scans from one run with known start times, **経過時間**
@@ -299,7 +315,9 @@ Opening scans alone lets you compare all observed networks.
    the network, band, operator or source table. All matching pages are
    included. Band and source filters apply only to their respective tables.
    Select source rows by scan finish time and network. The exported
-   `cycle` numbers all scans loaded for the site. P10 and the paired,
+   `cycle` numbers all scans loaded for the site. The source table's
+   **通信方式** column and the exported `rat` field preserve `4G`, the
+   value that `AT+QOPS` returns for LTE. P10 and the paired,
    frequency-presence, hourly and daily breakdowns are available on
    screen only. The saved columns stay the same.
 
@@ -350,21 +368,21 @@ the AT commands shown in the output. You do not need to type them.
 | `[入力待ち]` | Answer the restart prompt |
 | `[確認済み]`, `[成功]` | A verified condition or a successful operation |
 | `[完了]` | The task finished. Check the result, saved path and any unchecked conditions |
-| `[欠測]`, `[未実行]` | A scan returned no 4G cell values, or the operation did not start |
+| `[欠測]`, `[未実行]` | A scan returned no LTE cell values, or the operation did not start |
 | `[失敗]`, `[結果不明]` | Check whether the operation failed or the outcome could not be verified. Read the reason and recovery step |
 | `[注意]`, `[取消]`, `[停止]` | Check whether work continues, the reason, saved results and any recovery step |
 
 This excerpt shows a single scan. Paths are shortened in these examples.
 
 ```text
-11:59:29  [実行中]    4G全バンドの設定    AT+QOPSCFG="scancontrol",2
+11:59:29  [実行中]    LTE全バンドの設定   AT+QOPSCFG="scancontrol",2
 11:59:29  [実行中]    走査範囲の再確認    AT+QOPSCFG="scancontrol"
 11:59:29  [実行中]    無線方式の再確認    AT+QCFG="nwscanmode"
 11:59:29  [実行中]    待受状態の再確認    AT+QENG="servingcell"
 11:59:29  [実行中]    RSSI出力の設定      AT+QOPSCFG="displayrssi",1
-11:59:29  [確認済み]  測定準備            4G全バンド・RSSI有効・待受中
+11:59:29  [確認済み]  測定準備            LTE全バンド・RSSI有効・待受中
 11:59:30  [実行中]    電波測定            AT+QOPS
-11:59:58  [成功]      電波測定            PLMN 10件・4Gセル 38行・RSSI 38/38行
+11:59:58  [成功]      電波測定            PLMN 10件・LTEセル 38行・RSSI 38/38行
 11:59:58  [完了]      単発測定
           所要時間        28秒（走査から保存まで）
           保存先          /path/to/records/2026-01-15/lte-scan-….json

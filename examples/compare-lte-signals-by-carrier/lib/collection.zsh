@@ -22,7 +22,7 @@ lte_config='AT+QOPSCFG="scancontrol"'
 
 usage() {
   case $mode in
-    signals) print -r -- 'Onyx の4G電波を1回、または指定した間隔で測定し、応答をJSONで記録します。' ;;
+    signals) print -r -- 'Onyxで4G（LTE）の電波を1回、または指定した間隔で測定し、応答をJSONで記録します。' ;;
     operators) print -r -- 'SIMの状態を確認し、絞り込みに使う事業者一覧を1回取得します。通常2〜3分かかります。' ;;
     restart) print -r -- 'Onyx を手動で1回だけ再起動します。通信が切れます。確認 [y/N] で y または yes を入力すると実行し、Returnだけで取り消します。'
       print -r -- '要求受付、USB切断、再検出を確認します。LTEの復帰は未確認です。待受に戻ってから単発・定期の測定を開始してください。' ;;
@@ -43,7 +43,7 @@ usage() {
     print -r -- '通信前に方式と宛先、終了後に結果と使用コマンドを表示します。送信本文は表示しません。'
     print -r -- '電波測定は成功・欠測・失敗・未実行・結果不明、通信は実行・成功・失敗・結果不明を別々に集計します。'
     print -r -- '指定時はOnyxのSIM回線を使用し、必要な場合だけPDPコンテキスト1を有効化します。'
-    print -r -- '開始時に必要に応じて4G全バンドを指定し、RSSI出力を1回有効化します。通常の接続方式は変更しません。'
+    print -r -- '開始時に必要に応じてLTE全バンドを指定し、RSSI出力を1回有効化します。通常の接続方式は変更しません。'
   fi
   print -r -- '表示の見方: 時刻  [状態]  操作  詳細。ATコマンドはスクリプトが実行します。'
   print -r -- '[入力待ち] は回答が必要です。[待機中] は操作不要です。[確認済み] は確認の結果、[成功] は個別の処理、[完了] は手順全体を示します。'
@@ -508,19 +508,19 @@ check_idle() {
     '待受状態を確認できません' '通信を終了し、登録が安定してから再開してください。'
 }
 prepare_lte() {
-  local coverage=4G
+  local coverage=LTE
   read_config && check_idle || return 1
   if [[ $current_mask =~ '^0x0*7ffffdf3fff$' ]]; then
-    event 確認済み 走査範囲 '4G全バンドに設定済みです。変更はありません。' || return 1
+    event 確認済み 走査範囲 'LTE全バンドに設定済みです。変更はありません。' || return 1
   else
-    check_query band-scan-lte-quectel '4G全バンドの設定' '' '走査範囲を設定できません' &&
+    check_query band-scan-lte-quectel 'LTE全バンドの設定' '' '走査範囲を設定できません' &&
       read_config 再確認 || return 1
-    [[ -n $current_mask ]] || { preset_error band-scan-config-quectel '4Gの走査範囲を確認できません'; return 1; }
+    [[ -n $current_mask ]] || { preset_error band-scan-config-quectel 'LTEの走査範囲を確認できません'; return 1; }
     check_idle 再確認 || return 1
   fi
   check_query band-scan-rssi-on-quectel 'RSSI出力の設定' '' 'RSSI出力を設定できません' || return 1
   lte_mask=$current_mask
-  [[ $lte_mask =~ '^0x0*7ffffdf3fff$' ]] && coverage=4G全バンド
+  [[ $lte_mask =~ '^0x0*7ffffdf3fff$' ]] && coverage=LTE全バンド
   detailed_event "scancontrol=2、LTE=$lte_mask、displayrssi=1" 確認済み 測定準備 "${coverage}・RSSI有効・待受中"
 }
 check_next_scan() {

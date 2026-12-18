@@ -144,7 +144,7 @@ run_scan() {
   if [[ $group == extra ]] || (( slot > 1 )); then
     event 実行中 測定条件の再確認 "$phase" || return 1
     if ! check_next_scan; then
-      skip_slot conditions '4Gセルの走査は実行していません。測定を停止しました。'
+      skip_slot conditions 'LTEセルの走査は実行していません。測定を停止しました。'
       return 1
     fi
   fi
@@ -188,7 +188,7 @@ run_scan() {
   case $measure_state in
     ok)
       (( ++counts[$group.success] )); empty_count=0
-      local values="PLMN ${plmns}件・4Gセル ${cells}行・RSSI $rssi_cells/${cells}行"
+      local values="PLMN ${plmns}件・LTEセル ${cells}行・RSSI $rssi_cells/${cells}行"
       integer elapsed=$(( EPOCHSECONDS - since ))
       if [[ -n $interval ]]; then values+="　走査から保存まで ${elapsed}秒"; fi
       detailed_event "$details" 成功 "$action" "$values" || return 1
@@ -200,7 +200,7 @@ run_scan() {
       (( ++counts[$group.empty] ))
       event 欠測 "$action" "$scan" || return 1
       if (( $#reply_lines == 1 )); then detail 応答 'OKのみ' || return 1; fi
-      detail 測定値 '4Gセル 0行' &&
+      detail 測定値 'LTEセル 0行' &&
         detail 保存先 "$saved_file" || return 1
       if [[ -n $interval && $#reply_lines == 1 ]]; then
         (( ++empty_count ))

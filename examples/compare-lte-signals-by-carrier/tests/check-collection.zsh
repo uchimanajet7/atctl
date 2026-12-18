@@ -392,7 +392,7 @@ expect_count "$rss" 1
 expect_count band-scan-lte-quectel 0
 expect_field 1 result ok
 expect_preset_output
-expect_display '[確認済み] 走査範囲 4G全バンドに設定済みです。変更はありません。' '[実行中] RSSI出力の設定 AT+QOPSCFG="displayrssi",1'
+expect_display '[確認済み] 走査範囲 LTE全バンドに設定済みです。変更はありません。' '[実行中] RSSI出力の設定 AT+QOPSCFG="displayrssi",1'
 reject_display 'AT+QOPSCFG="scancontrol",2' '次の定期測定' '測定予定' '電波測定結果' '通信結果' '通信方式' '次のTCP'
 run_case 1 "$scan" mismatch
 (( ! $#executed )) || fail 'did not reject altered definition'
@@ -410,8 +410,8 @@ expect_count "$rss" 1
 expect_count band-scan-quectel 1
 expect_field 1 atctl.operation.command AT+QOPS
 expect_preset_output
-expect_display '[実行中] 4G全バンドの設定 AT+QOPSCFG="scancontrol",2' \
-  '[実行中] 走査範囲の再確認' '[成功] 電波測定' '[完了] 単発測定' '所要時間' '保存先'
+expect_display '[実行中] LTE全バンドの設定 AT+QOPSCFG="scancontrol",2' \
+  '[実行中] 走査範囲の再確認' '[成功] 電波測定' 'LTEセル 4行' '[完了] 単発測定' '所要時間' '保存先'
 reject_display '変更はありません' '使用コマンド'
 grep -q 'RSSI 4/4' "$out/collection-events.log"
 run_case 0 "$scan" legacy
@@ -475,7 +475,7 @@ expect_count band-scan-quectel 1
 expect_count restart-modem 0
 expect_count soracom-ping-check 0
 expect_field 1 result no_cells
-expect_display '[欠測] 電波測定 AT+QOPS' '応答 OKのみ' '保存先' '自動再起動 実施なし' '停止条件の1回' '[停止] 定期測定' '残りの定期測定 停止時点で1回'
+expect_display '[欠測] 電波測定 AT+QOPS' '応答 OKのみ' '測定値 LTEセル 0行' '保存先' '自動再起動 実施なし' '停止条件の1回' '[停止] 定期測定' '残りの定期測定 停止時点で1回'
 expect_display '通信間隔 8秒' 'restart-modem --output-dir' '--bus 8 --address 7'
 expect_row '0 1 0 0 0'
 expect_row 'PING 0 0 0 0'
@@ -564,7 +564,7 @@ scans=("$out"/*/lte-scan-*.json(N))
 (( $#gaps == 1 && $#scans == 1 )) || fail 'expected one scan and one skipped slot'
 [[ $(plutil -extract gap raw -o - "$gaps[1]") == conditions ]] || fail 'wrong skipped slot'
 [[ $(plutil -extract result raw -o - "$scans[1]") == ok ]] || fail 'first scan failed'
-expect_display '使用コマンド AT+QOPSCFG="scancontrol" AT+QCFG="nwscanmode"' '4Gセルの走査は実行していません'
+expect_display '使用コマンド AT+QOPSCFG="scancontrol" AT+QCFG="nwscanmode"' 'LTEセルの走査は実行していません'
 expect_row '1 0 0 1 0'
 reject_display '使用コマンド　AT+QOPSCFG="scancontrol"　AT+QCFG="nwscanmode"　AT+QENG' '定期 2/2　AT+QOPS'
 run_case 1 "$scan" scan-error --interval-seconds 60 --duration-seconds 120

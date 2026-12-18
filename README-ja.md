@@ -77,7 +77,7 @@ atctl tui
 
 ## 活用例
 
-[SORACOM Onyxで4Gの電波をキャリア別に比較する](examples/compare-lte-signals-by-carrier/README-ja.md)
+[SORACOM Onyxで4G（LTE）の電波をキャリア別に比較する](examples/compare-lte-signals-by-carrier/README-ja.md)
 
 モデムがなくても、付属のサンプルデータで架空の3社の電波の推移を
 1つのグラフに重ねて比較できます。OnyxをMacに
