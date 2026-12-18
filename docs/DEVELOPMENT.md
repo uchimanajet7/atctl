@@ -172,7 +172,13 @@ check covers the three measurement tables for all measured networks.
 It checks save counts and recomputes P10, paired differences, strength
 and quality combinations, frequency groups, hourly and daily statistics
 from unbarred cells after excluding rows where RSRP, RSRQ and RSSI
-are all zero. The synthetic checks exercise different LTE band masks,
+are all zero. The saved-day check compares the overlaid RSRP and RSRQ
+coordinates and the pinned values with those per-scan representatives.
+It also selects three distinct named networks when available.
+The synthetic checks exercise the layout defaults, same-name networks,
+selection and keyboard navigation, elapsed time after filtering,
+narrow chart widths, links to details and unchanged exports. They cover
+different LTE band masks,
 channels sharing a frequency, dates spanning midnight, ties,
 compact import controls, site isolation, query inspection, reset, chart
 and weakest-time navigation, pair and band comparisons, mixed and
@@ -207,8 +213,16 @@ For a visual check, open the HTML directly in Chrome on macOS (`file://`).
    and both chart metrics. Check contrast on the rendered backgrounds against
    the [viewer requirements](SPEC.md#23-verification-strategy) and confirm
    that no text overlaps.
-   Check one reading and gaps. Follow a chart point
+   Check one reading and gaps. Follow an individual chart point
    and the weakest time into the source table and return to the same place.
+   - Open all five sample scans and the operator list. Select **測定で見つかったすべて**
+     and **経過時間**. Pin the third scan at 10 minutes by click, tap or arrow
+     keys. Alpha should lead there and Beta on the next scan. Check the
+     symbols, right-edge labels where space allows, and values below the chart.
+   - Switch metrics and layouts. Follow **元データ**, return and check focus.
+     With two networks selected, open their detailed comparison. With five
+     or more observed networks, start with individual charts, then choose
+     networks to overlay. Check that clearing all boxes offers a way back.
 3. Compare P10 with the median and minimum. Check two named networks
    across common scans, including the margins and joint outcomes. Select
    a downlink frequency and compare the groups with and without it.
@@ -234,7 +248,7 @@ fresh terminals so neither inherits a working directory or variable.
 | Goal | What to check |
 | --- | --- |
 | Open saved scans | They can open their records without following setup instructions and know when the optional operator list helps. |
-| Try the example without a modem | They can compare all three fictional networks and explain why the initial view shows only Alpha. |
+| Try the example without a modem | They can explain why the initial view shows only Alpha, compare all three fictional networks and find the scan where Beta loses the lead. |
 | Start recording | They can find the instructions on the empty page or go straight to the setup section of the example README. |
 | Check current signal conditions | They can record one scan, locate the saved file and display it. |
 | Compare changes over time | They can start a series directly from setup and open the results without taking a separate single scan. |

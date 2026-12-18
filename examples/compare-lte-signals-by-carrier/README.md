@@ -30,7 +30,8 @@ This section disappears when records load and returns when you remove the last o
 2. Drag the adjacent [sample-data](sample-data/) folder anywhere on the page.
    The entire window becomes the drop target during a file drag.
    Alternatively, use **フォルダーを選択…** (Select folder) to open the same
-   folder or **ファイルを選択…** (Select files) to open all three JSON files.
+   folder or **ファイルを選択…** (Select files) to open all six JSON files
+   together (five scans and one operator list).
    If prompted, check the folder name before continuing.
 
 The HTML file alone can compare saved records. To display the icon in the
@@ -45,11 +46,16 @@ To compare all three fictional carriers, choose **測定で見つかったすべ
 (All networks seen in scans) under **比較条件** (Comparison filters) →
 **比較対象** (Networks to compare).
 
-| Filter | Comparison rows | Observations per chart | Source rows |
+Under **電波の推移** (Signal trends), the three lines share one chart.
+Select **経過時間** (Elapsed time) and choose **scan 3 at 10 minutes**.
+Alpha (−78 dBm) is stronger than Gamma (−86 dBm) and Beta (−96 dBm).
+Choose **次の測定** (Next scan) to see Beta regain the lead at 15 minutes.
+
+| Filter | Comparison rows | Observations per network | Source rows |
 |---|---:|---:|---:|
-| Available or current at query time | 1 | 2 of 2 | 4 |
-| All LTE networks on the selected list, including forbidden and unknown | 2 | 2 of 2 | 6 |
-| All networks seen in scans | 3 | 2 of 2 | 8 |
+| Available or current at query time | 1 | 5 of 5 | 10 |
+| All LTE networks on the selected list, including forbidden and unknown | 2 | 5 of 5 | 15 |
+| All networks seen in scans | 3 | 5 of 5 | 20 |
 
 Alpha has a median signal strength of −86 dBm. Beta has a stronger median
 of −75 dBm but is marked forbidden. Gamma appears in the scans only. Check
@@ -241,7 +247,7 @@ Opening scans alone lets you compare all observed networks.
    **事業者一覧の照会結果** leaves the active filter intact. A list alone can
    also be inspected and saved.
 2. Under **キャリア別の比較**, compare observation counts, strength (RSRP)
-   and quality (RSRQ). **観測 2/2回** means that both successful
+   and quality (RSRQ). **5/5** means that all five successful
    scans yielded a representative value for that network. One observation
    cannot show variability. Use median RSRP for typical reception, **P10**
    for weaker reception and the minimum for rare drops. P10 is the 10th
@@ -252,10 +258,27 @@ Opening scans alone lets you compare all observed networks.
    strongest cells. The quality range below the table includes all tied
    strongest cells. The same section shows the time of weakest reception
    and the number of scans with only barred cells.
-3. Under **電波の推移**, switch between strength and quality. All charts for
-   a metric share the same scales. Select a point by click, Enter or Space,
-   or select the weakest time in the details to see the original cells for
-   that scan and network. **比較に戻る** returns to your place.
+3. Under **電波の推移**, see how other networks performed when one weakened.
+   Each metric uses a common scale. Missing observations break the line.
+   - Two to four observed networks start together in **重ねて比較** (Overlay).
+     Five or more start in **個別に表示** (Individual charts). Switch to
+     **重ねて比較** and check the networks you want. Use the PLMN to tell
+     identical names apart. There is no selection limit. These choices leave
+     filters and exports unchanged. A single network gets an individual chart.
+   - Click or tap the chart to pin a scan. The table below shows the values
+     at the vertical line. Use the left and right arrow keys on the chart or
+     **前の測定** and **次の測定** to step between scans. Switching metrics
+     keeps the scan selected. With two networks checked, use
+     **この2つのネットワークを詳しく比較** to open their detailed comparison.
+   - The horizontal axis starts in **測定終了時刻** (Scan finish time).
+     For multiple scans from one run with known start times, **経過時間**
+     shows elapsed time since the first loaded scan in that run started.
+     Filtering the period keeps this origin. Filters and hourly and daily
+     summaries still use finish times.
+   - Choose **元データ** in the table to inspect the cells for that scan and
+     network. On individual charts, click a point or focus it and press
+     Enter or Space. You can also follow the weakest time in the details.
+     **比較に戻る** returns to your place.
 4. Under **詳細な比較**, explore how the results vary at your site.
    - **同じ測定で2つのネットワークを比較** uses scans with observations for
      both networks. For strength and quality, check how often each network

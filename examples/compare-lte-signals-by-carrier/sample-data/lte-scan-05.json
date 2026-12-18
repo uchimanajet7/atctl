@@ -1,0 +1,67 @@
+{
+  "context": {
+    "site_id": "00000000-0000-4000-8000-000000000001",
+    "site_name": "Sample A",
+    "run_id": "00000000-0000-4000-8000-000000000002",
+    "bus": 1,
+    "address": 2,
+    "interface": 2,
+    "bulk_in": "0x84",
+    "bulk_out": "0x03"
+  },
+  "scheduled_at": "2026-01-15T09:20:00.000+09:00",
+  "started_at": "2026-01-15T09:20:01.000+09:00",
+  "finished_at": "2026-01-15T09:20:25.000+09:00",
+  "scancontrol": 2,
+  "lte_mask": "0x7ffffdf3fff",
+  "nwscanmode": 0,
+  "serving_state": "NOCONN",
+  "result": "ok",
+  "atctl": {
+    "surface": "cli",
+    "operation": {
+      "kind": "preset",
+      "name": "band-scan-quectel",
+      "command": "AT+QOPS",
+      "definition": {
+        "origin": "file",
+        "title": "Quectel commands",
+        "path": "examples/presets/quectel.toml"
+      }
+    },
+    "execution_review": {
+      "normalized_operation": "AT+QOPS",
+      "assessment": "unknown",
+      "effects": [],
+      "data_handling": [],
+      "reversibility": "not-established",
+      "consequences": [
+        "Proceeding may change modem, network, service, stored data, or external systems in ways atctl cannot establish."
+      ],
+      "not_established": [
+        "operation effects",
+        "data disclosure",
+        "persistence and reversibility",
+        "complete consequences"
+      ],
+      "confirmation_required": true,
+      "reasons": [
+        "The complete semantics of this operation are not established."
+      ]
+    },
+    "status": "ok",
+    "masked": true,
+    "response": "AT+QOPS\r\n+QOPS: \"Alpha\",\"Alpha\",\"00101\"\r\n1,\"4G\",100,10,0001,0000101,-86,-11,-60,0\r\n2,\"4G\",1500,11,0001,0000102,-95,-15,-66,0\r\n+QOPS: \"Beta\",\"Beta\",\"00102\"\r\n1,\"4G\",5925,20,0002,0000201,-73,-12,-49,0\r\n+QOPS: \"Gamma\",\"Gamma\",\"00103\"\r\n1,\"4G\",6075,30,0003,0000301,-100,-16,-72,0\r\nOK\r\n",
+    "lines": [
+      "AT+QOPS",
+      "+QOPS: \"Alpha\",\"Alpha\",\"00101\"",
+      "1,\"4G\",100,10,0001,0000101,-86,-11,-60,0",
+      "2,\"4G\",1500,11,0001,0000102,-95,-15,-66,0",
+      "+QOPS: \"Beta\",\"Beta\",\"00102\"",
+      "1,\"4G\",5925,20,0002,0000201,-73,-12,-49,0",
+      "+QOPS: \"Gamma\",\"Gamma\",\"00103\"",
+      "1,\"4G\",6075,30,0003,0000301,-100,-16,-72,0",
+      "OK"
+    ]
+  }
+}

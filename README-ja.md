@@ -79,7 +79,8 @@ atctl tui
 
 [SORACOM Onyxで4Gの電波をキャリア別に比較する](examples/compare-lte-signals-by-carrier/README-ja.md)
 
-モデムがなくても、付属のサンプルデータで比較画面を試せます。OnyxをMacに
+モデムがなくても、付属のサンプルデータで架空の3社の電波の推移を
+1つのグラフに重ねて比較できます。OnyxをMacに
 接続して測定すると、設置場所での電波の強さと品質を時間帯や周波数帯ごとに
 比較できます。
 

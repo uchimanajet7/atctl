@@ -76,7 +76,8 @@ shown, run `atctl devices --all-usb` and follow the
 ## Example
 
 [Compare LTE signals by carrier using SORACOM Onyx](examples/compare-lte-signals-by-carrier/README.md).
-Try the local viewer with sample data before connecting a modem. Then record
+Use the sample data to compare three fictional networks on one time-series
+chart without connecting a modem. Then record
 scans on your Mac to compare signal strength and quality at the installation
 site across different times and frequency bands.
 

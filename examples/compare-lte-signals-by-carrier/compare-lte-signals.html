@@ -83,10 +83,44 @@ tbody tr:hover,tbody tr:focus-within{background:var(--tint)}
 .plot svg{display:block;width:100%;height:auto}
 .plot text{font:11px system-ui,sans-serif;fill:#3d535a}
 .gridline{stroke:#d2dedf;stroke-width:1}
-.trace{fill:none;stroke:var(--accent);stroke-width:2}
-.point{fill:var(--accent);cursor:pointer}
-.sample:focus-visible .point,.sample:hover .point{fill:var(--celeste);stroke:var(--accent-hover);stroke-width:2}
+.trace{fill:none;stroke:var(--series,var(--accent));stroke-width:2;stroke-linejoin:round}
+.point{fill:var(--series,var(--accent));cursor:pointer}
+.plot .sample:focus-visible .point,.plot .sample:hover .point{fill:var(--celeste);stroke:var(--accent-hover);stroke-width:2}
 .hit{fill:transparent;cursor:pointer}
+.trend-options{display:flex;align-items:baseline;flex-wrap:wrap;gap:.4rem 1.8rem;margin:.7rem 0}
+.trend-options legend{font-size:.9rem;margin-bottom:0}
+#trend-networks{margin:.5rem 0;border-block:1px solid var(--line);padding:.55rem 0}
+#trend-networks legend{padding-right:.6rem}
+#trend-count{margin-inline-start:.6rem;font-weight:400}
+#trend-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.12rem .8rem}
+#trend-choices label{min-width:0;overflow-wrap:anywhere}
+#trend-choices input{flex:none;cursor:pointer}
+.series-symbol{flex:none;vertical-align:middle;width:20px;height:16px;margin-right:.15rem}
+.series-symbol path{fill:var(--series)}
+#plots.overlay{display:block}
+.overlay svg{display:block;width:100%;cursor:crosshair;touch-action:pan-y}
+.overlay text{fill:var(--muted);font:13px system-ui,sans-serif}
+.overlay text.series-name{fill:var(--ink);font-weight:600}
+.overlay .trace{stroke-width:2.6}
+.overlay .point{cursor:crosshair}
+.scan-line{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 4}
+.selected-point{stroke:var(--series);stroke-width:2.5;fill:white;paint-order:stroke fill}
+.scan-controls{display:flex;gap:.45rem .8rem;align-items:center;justify-content:center;flex-wrap:wrap;margin:.55rem 0}
+#trend-time{font-weight:650;text-align:center;font-variant-numeric:tabular-nums}
+#trend-readout{max-width:52rem;margin:auto}
+#trend-values th:first-child{white-space:normal;overflow-wrap:anywhere}
+#trend-values .code{display:inline-block}
+#trend-values td:nth-child(2){font-weight:700}
+#trend-pair{margin-top:.6rem}
+@media(max-width:620px){
+  .trend-options{display:grid;gap:.55rem}
+  .trend-options .choices{display:flex;gap:0 .85rem}
+  #trend-time{flex-basis:100%;order:-1}
+  #trend-values :is(th,td){padding:.3rem .25rem;font-size:.84rem}
+  #trend-values thead th{white-space:normal}
+  #trend-values button{padding:0;min-height:44px}
+}
+@media(pointer:coarse){.trend-options label,#trend-choices label,.scan-controls button,#trend-values button{min-height:44px}}
 .raw-controls,.pager{margin:.55rem 0}
 .pager{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
 .zero{padding:.65rem 0;color:var(--muted)}
@@ -297,12 +331,43 @@ input[type=file]{display:none}
 </section>
 <section aria-labelledby="trends-title">
   <div class="section-head"><h2 id="trends-title">電波の推移</h2></div>
-  <fieldset id="metric"><legend class="visually-hidden">グラフの指標</legend><div class="choices">
-    <label><input type="radio" name="metric" value="power" checked>強さ（RSRP、dBm）</label>
-    <label><input type="radio" name="metric" value="quality">品質（RSRQ、dB）</label>
-  </div></fieldset>
-  <p class="note">横軸は測定終了時刻です。未実行や欠測などで代表値がない区間では線が途切れます。点を選ぶと、その測定で見つかったセルの値を確認できます。</p>
+  <div class="trend-options" id="trend-options">
+    <fieldset id="trend-layout"><legend>表示方法</legend><div class="choices">
+      <label><input id="trend-overlay" type="radio" name="layout" value="overlay">重ねて比較</label>
+      <label><input id="trend-separate" type="radio" name="layout" value="separate">個別に表示</label>
+    </div></fieldset>
+    <fieldset id="metric"><legend>指標</legend><div class="choices">
+      <label><input type="radio" name="metric" value="power" checked>強さ（RSRP、dBm）</label>
+      <label><input type="radio" name="metric" value="quality">品質（RSRQ、dB）</label>
+    </div></fieldset>
+    <fieldset id="trend-axis"><legend>横軸</legend><div class="choices">
+      <label><input id="axis-finish" type="radio" name="axis" value="finish" checked>測定終了時刻</label>
+      <label><input id="axis-elapsed" type="radio" name="axis" value="elapsed">経過時間</label>
+    </div></fieldset>
+  </div>
+  <fieldset id="trend-networks" hidden>
+    <legend>グラフに表示するネットワーク<span class="counts" id="trend-count" role="status"></span></legend>
+    <div class="choices" id="trend-choices"></div>
+    <p class="note" id="trend-unavailable" hidden></p>
+  </fieldset>
+  <p class="note" id="trend-hint"></p>
   <div class="plots" id="plots"></div>
+  <div id="trend-readout" hidden>
+    <div class="scan-controls">
+      <button type="button" id="trend-prev">前の測定</button>
+      <span id="trend-time" role="status"></span>
+      <button type="button" id="trend-next">次の測定</button>
+    </div>
+    <div class="scroll" tabindex="0" aria-label="選んだ測定の比較">
+      <table id="trend-values">
+        <caption>選んだ測定のネットワーク別の値</caption>
+        <thead><tr><th scope="col">キャリア・PLMN</th><th scope="col" class="num" id="trend-unit"></th>
+          <th scope="col" class="num">観測回数</th><th scope="col" class="num">セル</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button type="button" class="link" id="trend-pair" aria-controls="pair" hidden>この2つのネットワークを詳しく比較</button>
+  </div>
 </section>
 <section aria-labelledby="details-title" id="details">
   <h2 id="details-title">詳細な比較</h2>
@@ -1121,83 +1186,343 @@ function svg(tag,attrs,text) {
 function adjacentDays(a,b) {
   return (Date.parse(b+"T00:00:00Z")-Date.parse(a+"T00:00:00Z"))/86400000;
 }
-function renderCharts(v) {
-  const root=id("plots");root.replaceChildren();
-  const measured=v.stations.filter(s=>s.points.length);
-  if(!measured.length){root.append(element("p","表示できる測定点がありません。","zero"));return;}
-  const metric=state.metric,quality=metric==="quality";
-  const step=quality?1:5,unit=quality?"dB":"dBm",title=quality?"品質（RSRQ）":"強さ（RSRP）";
-  let low=Math.floor(Math.min(...measured.map(s=>quality?s.qualityMin:s.min))/step)*step;
-  let high=Math.ceil(Math.max(...measured.map(s=>quality?s.qualityMax:s.max))/step)*step;
-  if(low===high){low-=step;high+=step;}
-  const timed=v.scans.filter(s=>s.finish.ms!==null), undated=v.scans.filter(s=>s.finish.ms===null);
-  // Compare scheduled slots within a run. A slow scan can finish after a skipped slot.
+// One series per PLMN. Keep its appearance when filtering, switching layouts
+// or changing metrics. Symbol and color both identify the same series.
+const seriesColors=["#005f65","#ac4800","#714aae","#00652d","#b82391",
+  "#0055e3","#796400","#931110","#5f3b95","#536577"];
+const symbols=["M-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0","M-4 -4h8v8h-8Z",
+  "M0 -5L5 4H-5Z","M0 -5L5 0L0 5L-5 0Z","M-5 -4H5L0 5Z",
+  "M-2 -5H2V-2H5V2H2V5H-2V2H-5V-2H-2Z"];
+function newTrend(){
+  return {layout:null,elapsed:false,selected:null,scan:null,styles:new Map()};
+}
+let trend=newTrend();
+function seriesStyle(s){
+  if(!trend.styles.has(s.code)){
+    const n=trend.styles.size;
+    trend.styles.set(s.code,{style:"--series:"+seriesColors[n%seriesColors.length],d:symbols[n%symbols.length]});
+  }
+  return trend.styles.get(s.code);
+}
+function seriesSymbol(s){
+  const icon=svg("svg",{class:"series-symbol",viewBox:"-10 -8 20 16","aria-hidden":"true"});
+  icon.append(svg("path",seriesStyle(s)));
+  return icon;
+}
+function elapsedText(ms){
+  const seconds=Math.round(ms/1000), minutes=Math.floor(seconds/60);
+  return (minutes||!seconds?minutes+"分":"")+(seconds%60?seconds%60+"秒":"");
+}
+function trendTimeline(v){
+  const timed=v.scans.filter(s=>s.finish.ms!==null),undated=v.scans.filter(s=>s.finish.ms===null);
+  const run=timed[0]?.run;
+  const canUseElapsed=!!run && timed.length>1 && !undated.length && timed.every(s=>s.run===run);
+  const elapsed=canUseElapsed && trend.elapsed;
+  let origin=Infinity;
+  if(elapsed){
+    for(const scan of state.scans)if(scan.run===run)origin=Math.min(origin,scan.start.ms);
+    timed.sort((a,b)=>a.start.ms-b.start.ms);
+  }
+  const time=s=>elapsed?s.start.ms-origin:s.finish.ms;
+  const label=s=>s.finish.ms===null?"測定時刻不明":elapsed?"開始から"+elapsedText(time(s)):printableTime(s.finish);
   const breaks=new Set(), gapsByRun=new Map();
+  // A scan can finish after the scheduled slot of a skipped scan.
   for(const g of v.gaps){
     if(!gapsByRun.has(g.run))gapsByRun.set(g.run,[]);
     gapsByRun.get(g.run).push(g.finish.ms);
   }
   const cursors=new Map();
+  const {from,to}=state.period;
   let lastGap=0;
   for(let i=1;i<timed.length;i++){
-    const prev=timed[i-1],cur=timed[i];
-    while(lastGap<v.gaps.length&&v.gaps[lastGap].finish.ms<=prev.finish.ms)lastGap++;
+    const prev=timed[i-1],cur=timed[i],a=prev.finish,b=cur.finish;
+    if(adjacentDays(a.day,b.day)>1 || (from||to) && (from && to && from>to
+      ? (a.day===b.day ? a.minute<to && b.minute>=from : !(a.minute>=from && b.minute<to))
+      : a.day!==b.day))breaks.add(cur.key);
+    while(lastGap<v.gaps.length&&v.gaps[lastGap].finish.ms<=a.ms)lastGap++;
     if(prev.run && prev.run===cur.run){
       const values=gapsByRun.get(cur.run)||[];
       let j=cursors.get(cur.run)||0;
       while(j<values.length&&values[j]<=prev.planned)j++;
       cursors.set(cur.run,j);
       if(j<values.length&&values[j]<cur.planned)breaks.add(cur.key);
-    }else if(lastGap<v.gaps.length&&v.gaps[lastGap].finish.ms<cur.finish.ms)breaks.add(cur.key);
+    }else if(lastGap<v.gaps.length&&v.gaps[lastGap].finish.ms<b.ms)breaks.add(cur.key);
   }
-  function plot(station,scans,isTimed) {
-    const first=scans[0].finish,last=scans.at(-1).finish;
-    const chart=svg("svg",{viewBox:"0 0 320 117",role:"group","aria-label":labelFor(station)+" の"+title+" "+unit+(isTimed?"":"（測定時刻不明）")});
-    const y=n=>15+76*(high-n)/(high-low);
-    for (const n of [low,(low+high)/2,high])
-      chart.append(svg("line",{x1:40,y1:y(n),x2:290,y2:y(n),class:"gridline"}),svg("text",{x:35,y:y(n)+4,"text-anchor":"end"},num(n)));
-    const tick=t=>first.day===last.day?t.clock:minuteTime(t);
-    if(isTimed && first.ms!==last.ms)
-      chart.append(svg("text",{x:40,y:111,"text-anchor":"start"},tick(first)),svg("text",{x:290,y:111,"text-anchor":"end"},tick(last)));
-    else chart.append(svg("text",{x:165,y:111,"text-anchor":"middle"},isTimed?tick(first):"測定時刻不明（測定ごとの点）"));
-    let path="",previous=null;
-    const marks=[];
+  return {timed,undated,time,label,elapsed,canUseElapsed,breaks};
+}
+
+function trendScale(measured){
+  const quality=state.metric==="quality",step=quality?1:5;
+  let low=Math.floor(Math.min(...measured.map(s=>quality?s.qualityMin:s.min))/step)*step;
+  let high=Math.ceil(Math.max(...measured.map(s=>quality?s.qualityMax:s.max))/step)*step;
+  if(low===high){low-=step;high+=step;}
+  return {low,high,step,unit:quality?"dB":"dBm",title:quality?"品質（RSRQ、dB）":"強さ（RSRP、dBm）"};
+}
+
+function drawTrend(stations,scans,timeline,scale,overlay){
+  const {timed,elapsed,time,label,breaks}=timeline,{low,high,unit,title,step}=scale;
+  const dated=scans===timed, first=scans[0],last=scans.at(-1);
+  const width=overlay?Math.max(230,id("plots").clientWidth):320;
+  const height=overlay?(width<600?226:306):117;
+  const left=overlay?48:40, top=overlay?18:15, bottom=height-(overlay?37:26);
+  const y=n=>top+(bottom-top)*(high-n)/(high-low);
+  // Only label line ends directly if every label fits without a collision.
+  const ends=stations.map(s=>s.byRun.get(last.key));
+  const endYs=ends.filter(Boolean).map(p=>y(p[state.metric])).sort(byNumber);
+  const reserve=Math.max(...stations.map(s=>Array.from(labelFor(s)).length))*14+30;
+  const start=dated?time(first):0, span=dated?time(last)-start:scans.length-1;
+  const direct=overlay && dated && span>0 && width-reserve>=480 && endYs.length===stations.length &&
+    endYs.every((n,i)=>!i||n-endYs[i-1]>=21);
+  const right=width-(direct?reserve:overlay?20:30);
+  const positions=scans.map((s,i)=>left+(right-left)*(span?((dated?time(s):i)-start)/span:.5));
+  const name=(overlay?"選んだネットワーク":labelFor(stations[0]))+" の"+title+
+    (dated?(elapsed?" 経過時間":" 測定終了時刻"):"（測定時刻不明）");
+  const chart=svg("svg",{viewBox:"0 0 "+width+" "+height,role:"group","aria-label":name});
+  const divisions=overlay?Math.min(6,Math.ceil((high-low)/step)):2;
+  const spacing=overlay?Math.ceil((high-low)/divisions/step)*step:(high-low)/2;
+  const ticks=[low];
+  for(let n=low+spacing;n<high && y(n)-top>=21;n+=spacing)ticks.push(n);
+  ticks.push(high);
+  for(const n of ticks){
+    chart.append(svg("line",{x1:left,y1:y(n),x2:right,y2:y(n),class:"gridline"}),
+      svg("text",{x:left-6,y:y(n)+4,"text-anchor":"end"},num(n)));
+  }
+  const tick=s=>elapsed?elapsedText(time(s)):first.finish.day===last.finish.day?s.finish.clock:minuteTime(s.finish);
+  const putTick=(x,align,text)=>chart.append(svg("text",{x,y:height-(overlay?11:6),"text-anchor":align},text));
+  if(!dated||!span)putTick((left+right)/2,"middle",dated?tick(first):"測定時刻不明（測定ごとの点）");
+  else {
+    putTick(left,"start",tick(first));
+    if(overlay){
+      const gap=elapsed?76:first.finish.day===last.finish.day?88:120;
+      let previous=left+gap*.5;
+      for(let i=1;i<positions.length-1;i++){
+        if(positions[i]-previous<gap || right-positions[i]<gap*1.5)continue;
+        putTick(positions[i],"middle",tick(scans[i]));
+        previous=positions[i];
+      }
+    }
+    putTick(right,"end",tick(last));
+  }
+  const marks=[];
+  for(const [i,s] of stations.entries()){
+    const {d,style}=seriesStyle(s);
+    let path="",connected=false;
     for(const [index,scan] of scans.entries()){
-      if(isTimed && breaks.has(scan.key))previous=null;
-      const point=station.byRun.get(scan.key);
-      if(!point){previous=null;continue;}
-      if(previous && (adjacentDays(previous.day,scan.finish.day)>1 || (state.period.from||state.period.to) &&
-          (state.period.from && state.period.to && state.period.from>state.period.to
-          ? (previous.day===scan.finish.day ? previous.minute<state.period.to && scan.finish.minute>=state.period.from : !(previous.minute>=state.period.from && scan.finish.minute<state.period.to))
-          : previous.day!==scan.finish.day))) previous=null;
-      const x=isTimed?(first.ms===last.ms?165:40+250*(scan.finish.ms-first.ms)/(last.ms-first.ms)):(scans.length===1?165:40+250*index/(scans.length-1));
-      if(isTimed){path+=(previous?"L":"M")+x+" "+y(point[metric])+" ";previous=scan.finish;}
-      const when=isTimed?printableTime(scan.finish):scan.name+"（測定時刻不明）";
-      const name=labelFor(station)+" "+when+" "+title+" "+num(point[metric])+" "+unit+" の元データ";
-      const mark=svg("g",{role:"button",tabindex:"0","aria-label":name,class:"sample","data-plmn":station.code,"data-cycle":scan.rows[0].cycle});
-      const attrs={cx:x,cy:y(point[metric])};
-      mark.append(svg("title",{},name),svg("circle",{...attrs,r:10,class:"hit"}),svg("circle",{...attrs,r:4,class:"point"}));
-      const select=()=>chooseRaw(scan.key,station.code,{origin:mark});
-      mark.addEventListener("click",select);
-      mark.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select();}});
+      const point=s.byRun.get(scan.key);
+      if(!point){connected=false;continue;}
+      const x=positions[index],cy=y(point[state.metric]);
+      if(dated){
+        path+=(connected&&!breaks.has(scan.key)?"L":"M")+x+" "+cy+" ";
+        connected=true;
+      }
+      const attrs={class:"sample","data-plmn":s.code,"data-cycle":scan.rows[0].cycle,
+        transform:"translate("+x+" "+cy+")",style};
+      const mark=svg("g",attrs);
+      if(!overlay){
+        const when=dated?label(scan):scan.name+"（測定時刻不明）";
+        const description=labelFor(s)+" "+when+" "+title+" "+num(point[state.metric])+" "+unit+" の元データ";
+        mark.setAttribute("role","button");mark.setAttribute("tabindex","0");
+        mark.setAttribute("aria-label",description);
+        const select=()=>chooseRaw(scan.key,s.code,{origin:mark});
+        mark.addEventListener("click",select);
+        mark.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select();}});
+        mark.append(svg("title",{},description),svg("circle",{r:10,class:"hit"}));
+      }
+      mark.append(svg("path",{d,class:"point",transform:overlay && scans.length>10?"scale(.62)":"scale(1)"}));
       marks.push(mark);
     }
-    if(path) chart.append(svg("path",{d:path,class:"trace"}));
-    for(const mark of marks) chart.append(mark);
-    return chart;
+    if(path)chart.append(svg("path",{d:path,style,class:"trace"}));
+    if(direct)chart.append(svg("text",{x:right+13,y:y(ends[i][state.metric])+5,class:"series-name"},labelFor(s)));
   }
-  const fragment=document.createDocumentFragment();
-  for(const station of v.stations){
+  for(const mark of marks)chart.append(mark);
+  const cursor=svg("g",{"aria-hidden":"true"});
+  if(overlay)chart.append(cursor);
+  function pin(scan){
+    cursor.replaceChildren();
+    const x=positions[scans.indexOf(scan)];
+    if(x===undefined)return;
+    cursor.append(svg("line",{class:"scan-line",x1:x,x2:x,y1:top-6,y2:bottom+6}));
+    for(const s of stations){
+      const point=s.byRun.get(scan.key);
+      if(!point)continue;
+      cursor.append(svg("path",{...seriesStyle(s),class:"selected-point",
+        transform:"translate("+x+" "+y(point[state.metric])+") scale(1.45)"}));
+    }
+  }
+  return {chart,pin,positions,width,scans};
+}
+
+let resizeOverlay=null;
+function showOverlay(v,stations,timeline,scale){
+  const root=id("plots"), drawings=[];
+  const {timed,undated,label}=timeline, scans=[...timed,...undated];
+  const unit=scale.unit;
+  id("trend-unit").textContent=scale.title;
+  id("trend-pair").hidden=stations.length!==2;
+  id("trend-pair").onclick=()=>{
+    state.first=stations[0].code;state.second=stations[1].code;
+    id("pair").open=true;
+    preparePair(v);
+    scrollToControl(id("first-code"));
+  };
+  const prev=id("trend-prev"),next=id("trend-next");
+  prev.hidden=next.hidden=scans.length===1;
+  let current,description;
+  function markScan(){
+    for(const drawing of drawings){
+      drawing.pin(current);
+      const selected=drawing.scans.indexOf(current);
+      if(selected>=0){
+        drawing.chart.setAttribute("aria-valuenow",selected+1);
+        drawing.chart.setAttribute("aria-valuetext",description);
+      }
+    }
+  }
+  function select(scan){
+    if(!scan || scan===current)return;
+    current=scan;
+    trend.scan=scan.key;
+    const when=label(scan)+"　測定"+scan.rows[0].cycle+"回目";
+    id("trend-time").textContent=when;
+    prev.disabled=scan===scans[0];next.disabled=scan===scans.at(-1);
+    const body=id("trend-values").tBodies[0];
+    body.replaceChildren();
+    const values=[];
+    for(const s of stations){
+      const point=s.byRun.get(scan.key);
+      const tr=element("tr"),heading=rowHeading();
+      tr.dataset.plmn=s.code;
+      heading.append(seriesSymbol(s));appendLabel(heading,s);
+      const value=point?num(point[state.metric]):"—";
+      values.push(labelFor(s)+" "+(point?value+" "+unit:"代表値なし"));
+      const cell=element("td",undefined,"num");
+      if(scan.groups.has(s.code)){
+        const link=element("button","元データ","link");
+        link.type="button";
+        link.setAttribute("aria-label",labelFor(s)+" "+when+" の元データ");
+        link.onclick=()=>chooseRaw(scan.key,s.code,{origin:link});
+        cell.append(link);
+      }
+      tr.append(heading,element("td",value,"num"),element("td",s.points.length+"/"+v.good.length,"num"),cell);
+      body.append(tr);
+    }
+    description=when+"、"+values.join("、");
+    markScan();
+  }
+  prev.onclick=()=>select(scans[scans.indexOf(current)-1]);
+  next.onclick=()=>select(scans[scans.indexOf(current)+1]);
+  function addGraph(batch){
+    const drawing=drawTrend(stations,batch,timeline,scale,true);
+    const {chart,positions,width}=drawing;
+    drawings.push(drawing);
+    root.append(chart);
+    chart.setAttribute("tabindex","0");
+    chart.setAttribute("role","slider");
+    chart.setAttribute("aria-valuemin","1");
+    chart.setAttribute("aria-valuemax",batch.length);
+    chart.setAttribute("aria-valuenow","1");
+    chart.setAttribute("aria-controls","trend-values");
+    chart.addEventListener("click",e=>{
+      const rect=chart.getBoundingClientRect();
+      const x=(e.clientX-rect.left)*width/rect.width;
+      let closest=0;
+      for(let i=1;i<positions.length;i++)if(Math.abs(positions[i]-x)<Math.abs(positions[closest]-x))closest=i;
+      select(batch[closest]);
+    });
+    chart.addEventListener("keydown",e=>{
+      const index=batch.indexOf(current);
+      const steps={ArrowLeft:index-1,ArrowDown:index-1,ArrowRight:index+1,ArrowUp:index+1,Home:0,End:batch.length-1};
+      if(!Object.hasOwn(steps,e.key))return;
+      e.preventDefault();
+      select(batch[Math.min(batch.length-1,Math.max(0,steps[e.key]))]);
+    });
+  }
+  // Resize the SVGs only. Keep the controls and source links in the DOM.
+  resizeOverlay=()=>{
+    if(drawings[0]?.width===Math.max(230,root.clientWidth))return;
+    const focused=drawings.findIndex(d=>d.chart===document.activeElement);
+    root.replaceChildren();
+    drawings.length=0;
+    if(timed.length)addGraph(timed);
+    if(undated.length)addGraph(undated);
+    if(current)markScan();
+    if(focused>=0)drawings[focused].chart.focus({preventScroll:true});
+  };
+  resizeOverlay();
+  select(scans.find(s=>s.key===trend.scan) || scans.find(scan=>stations.some(s=>s.byRun.has(scan.key))));
+}
+
+function renderCharts(v,rebuildChoices=true) {
+  const root=id("plots"), measured=v.stations.filter(s=>s.points.length);
+  resizeOverlay=null;
+  root.replaceChildren();
+  root.classList.toggle("overlay",false);
+  id("trend-options").hidden=!measured.length;
+  id("trend-readout").hidden=true;
+  id("trend-hint").textContent="";
+  if(rebuildChoices)id("trend-choices").replaceChildren();
+  id("trend-values").tBodies[0].replaceChildren();
+  id("trend-pair").onclick=id("trend-prev").onclick=id("trend-next").onclick=null;
+  if(!measured.length){
+    id("trend-networks").hidden=true;
+    root.append(element("p","表示できる測定点がありません。","zero"));
+    return;
+  }
+  for(const s of measured)seriesStyle(s);
+  const timeline=trendTimeline(v),scale=trendScale(measured);
+  const {timed,undated,elapsed,canUseElapsed}=timeline;
+  const few=measured.length<=4;
+  const overlay=measured.length>1 && (trend.layout?trend.layout==="overlay":few);
+  id("trend-networks").hidden=!overlay;
+  id("trend-layout").hidden=measured.length<2;
+  id("trend-overlay").checked=overlay;id("trend-separate").checked=!overlay;
+  id("trend-axis").hidden=!canUseElapsed;
+  id("axis-finish").checked=!elapsed;id("axis-elapsed").checked=elapsed;
+  const axis=elapsed?"最初の走査開始からの経過時間です。":timed.length?"横軸は測定終了時刻です。":"";
+  const missing="代表値がない区間は線が途切れます。";
+  if(overlay){
+    root.classList.toggle("overlay",true);
+    const unavailable=v.stations.filter(s=>!s.points.length);
+    id("trend-unavailable").hidden=!unavailable.length;
+    id("trend-unavailable").textContent=unavailable.map(s=>labelFor(s)+"　観測 0/"+v.good.length+"回（"+missingValueLabel(s)+"）").join("、");
+    const choices=id("trend-choices");
+    const selected=measured.filter(s=>trend.selected?.has(s.code)??few);
+    if(rebuildChoices){
+      const checked=new Set(selected.map(s=>s.code));
+      for(const s of measured){
+        const label=element("label"),box=element("input"),text=element("span");
+        box.type="checkbox";box.value=s.code;box.checked=checked.has(s.code);
+        box.onchange=()=>{
+          if(box.checked)checked.add(s.code);else checked.delete(s.code);
+          trend.selected=checked;
+          renderCharts(v,false);
+        };
+        appendLabel(text,s);
+        label.append(box,seriesSymbol(s),text);
+        choices.append(label);
+      }
+    }
+    id("trend-count").textContent=selected.length+" / "+measured.length;
+    if(!selected.length){
+      root.append(element("p","グラフに表示するネットワークを選んでください。","zero"));
+      return;
+    }
+    id("trend-hint").textContent=axis+missing+"グラフ上で測定を選ぶと、同じ回の値を下の表で比べられます。";
+    id("trend-readout").hidden=false;
+    showOverlay(v,selected,timeline,scale);
+    return;
+  }
+  id("trend-hint").textContent=axis+missing+"点を選ぶと、その測定で見つかったセルの値を確認できます。";
+  for(const s of v.stations){
     const fig=element("figure",undefined,"plot"),caption=element("figcaption");
-    appendLabel(caption,station);
-    caption.append(element("span","観測 "+station.points.length+"/"+v.good.length+"回","note"));
+    appendLabel(caption,s);
+    caption.append(element("span","観測 "+s.points.length+"/"+v.good.length+"回","note"));
     fig.append(caption);
-    if(!station.points.length) fig.append(element("p",missingValueLabel(station),"zero"));
-    if(station.points.some(p=>p.scan.finish.ms!==null))fig.append(plot(station,timed,true));
-    if(station.points.some(p=>p.scan.finish.ms===null))fig.append(plot(station,undated,false));
-    fragment.append(fig);
+    if(!s.points.length)fig.append(element("p",missingValueLabel(s),"zero"));
+    if(s.points.some(p=>p.scan.finish.ms!==null))fig.append(drawTrend([s],timed,timeline,scale,false).chart);
+    if(s.points.some(p=>p.scan.finish.ms===null))fig.append(drawTrend([s],undated,timeline,scale,false).chart);
+    root.append(fig);
   }
-  root.append(fragment);
 }
 const rawFields=[
   ["finished_at","測定終了時刻"],["operator_long","事業者名"],["plmn","PLMN"],
@@ -1368,7 +1693,8 @@ function render() {
   id("raw-section").hidden=id("viewer").hidden=!hasMeasurements;
   renderOperatorRows();
   if(id("viewer").hidden){
-    state.rawRows=[];id("plots").replaceChildren();id("comparison").tBodies[0].replaceChildren();id("bands").tBodies[0].replaceChildren();id("raw").tBodies[0].replaceChildren();
+    renderCharts(v);
+    state.rawRows=[];id("comparison").tBodies[0].replaceChildren();id("bands").tBodies[0].replaceChildren();id("raw").tBodies[0].replaceChildren();
     id("announce").textContent=state.snapshots.size?"事業者の照会 "+state.snapshots.size+"回を読み込みました。":id("files").textContent;
     return;
   }
@@ -1508,6 +1834,7 @@ function rebuild(warnings=[],choose=null){
   if(locations.size===1){site=locations.keys().next().value;selectedSite=false;}
   else if(!selectedSite||!locations.has(site)){site="";selectedSite=false;}
   if(site!==before){
+    trend=newTrend();
     state.ops=null;state.mode="all";state.explicitSnapshot=false;
     id("mask-select").value="";
     id("frequency-code").value=id("frequency-peer").value=id("frequency").value="";
@@ -1712,14 +2039,24 @@ for (const [table, label] of [["comparison","比較表"], ["bands","周波数帯
 id("modes").onchange=e=>{state.mode=e.target.value;render();};
 id("metric").onchange=e=>{
   state.metric=e.target.value;
-  if(state.view) renderCharts(state.view);
+  renderCharts(state.view,false);
 };
+id("trend-layout").onchange=e=>{
+  trend.layout=e.target.value;
+  renderCharts(state.view);
+};
+id("trend-axis").onchange=e=>{
+  trend.elapsed=e.target.value==="elapsed";
+  renderCharts(state.view,false);
+};
+new ResizeObserver(()=>resizeOverlay?.()).observe(id("plots"));
 for(const key of ["date-from","date-to","time-from","time-to"])id(key).addEventListener("change",render);
 function clearPeriod() {
   for(const key of ["date-from","date-to","time-from","time-to"])id(key).value="";
 }
 id("clear-period").onclick=()=>{clearPeriod();render();};
 id("reset-conditions").onclick=()=>{
+  trend=newTrend();
   clearPeriod();
   id("mask-select").value="";
   state.ops=state.snapshots.size===1?state.snapshots.values().next().value:null;

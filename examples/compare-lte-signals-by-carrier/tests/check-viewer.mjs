@@ -78,8 +78,8 @@ assert.match(css, /body\{[^}]*border-top:[^}]*var\(--celeste\)/);
 assert.match(css, /button\.primary\{[^}]*background:var\(--celeste\);color:var\(--ink\)/);
 assert.match(css, /button,select,[^{]+\{[^}]*border:[^;}]*var\(--accent\)/);
 assert.match(css, /\.import-zone\{[^}]*background:var\(--soft\)/);
-assert.match(css, /\.trace\{[^}]*stroke:var\(--accent\)/);
-assert.match(css, /\.point\{[^}]*fill:var\(--accent\)/);
+assert.match(css, /\.trace\{[^}]*stroke:var\(--series,var\(--accent\)\)/);
+assert.match(css, /\.point\{[^}]*fill:var\(--series,var\(--accent\)\)/);
 assert.match(css, /:focus-visible\{outline:[^;}]+var\(--accent-hover\)/);
 
 // WCAG 2.2 sRGB relative luminance. Compare unrounded ratios.
@@ -104,6 +104,9 @@ contrast(ink, celeste, 4.5);
 contrast(white, hover, 4.5);
 contrast(accent, celeste, 3);
 contrast(hover, celeste, 3);
+for (const [,color] of script.match(/const seriesColors=\[([^\]]+)\]/)[1].matchAll(/#([a-f\d]{6})/gi)) {
+  contrast(color, white, 3);
+}
 console.log("PASS declared Soracom palette and contrast for picker labels, borders, focus and chart marks");
 
 function checkGuidance(get, loaded) {
@@ -128,8 +131,12 @@ const expectedGroups = [
 for (const source of ["README.md", "README-ja.md"]) {
   const content = await readFile(new URL(source, root), "utf8");
   const sampleGuide = content.split(/^### 1\./m)[0];
-  for (const label of ["sample-data", "Alpha", allNetworks, "測定記録がない場合", "モデムなしで試す", "自分で測定する", "Onyxで測定する手順"]) {
+  for (const label of ["sample-data", "Alpha", "Beta", "Gamma", "経過時間", "−78 dBm", "−86 dBm", "−96 dBm",
+    allNetworks, "測定記録がない場合", "モデムなしで試す", "自分で測定する", "Onyxで測定する手順"]) {
     assert.ok(sampleGuide.includes(label), source + " missing " + label);
+  }
+  for (const label of ["重ねて比較", "個別に表示", "前の測定", "次の測定", "この2つのネットワークを詳しく比較"]) {
+    assert.ok(content.includes(label) && markup.includes(label), source + " missing chart operation " + label);
   }
   for (const [, href] of content.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
     const target = new URL(href, root);
@@ -196,10 +203,26 @@ for (const source of ["README.md", "README-ja.md"]) {
   assert.doesNotMatch(content, /電波測定成功|走査範囲を再確認します（|TCP確認応答を受信しました/);
 }
 console.log("PASS grouped import hints, separate sample and recording paths, local guide and both READMEs");
-const samples = await Promise.all(
-  ["lte-scan-01.json", "lte-scan-02.json", "operator-scan-01.json"].map(async name =>
+const demo = await Promise.all(
+  (await readdir(new URL("sample-data/", root))).filter(name => name.endsWith(".json")).sort().map(async name =>
     new File([await readFile(new URL("sample-data/" + name, root))], name))
 );
+const demoScans = demo.filter(f=>f.name.startsWith("lte-scan-"));
+const list = demo.find(f=>f.name.startsWith("operator-scan-"));
+assert.equal(demoScans.length, 5);
+assert.equal(demo.length, 6);
+for (const file of demo) {
+  const {atctl} = JSON.parse(await file.text());
+  assert.equal(atctl.response, atctl.lines.join("\r\n")+"\r\n");
+}
+// The collector mock and the focused two-scan cases below use the first two readings.
+const samples = [demoScans[0], demoScans[1], list];
+
+function descendants(node, className) {
+  return node.children.flatMap(child => [
+    ...(child.classList.contains(className) ? [child] : []), ...descendants(child, className)
+  ]);
+}
 
 class Element {
   children = [];
@@ -238,6 +261,7 @@ class Element {
   scrollIntoView() {}
   remove() {}
   click() { this.onclick?.(); }
+  getBoundingClientRect() { return {left: 10, width: Number(this.attrs.viewBox.split(" ")[2])}; }
 }
 
 function openViewer() {
@@ -273,7 +297,13 @@ function openViewer() {
     querySelector: selector => radios.get(selector.match(/value="(\w+)"/)[1]),
     addEventListener(name, fn) { events[name] = fn; }
   };
+  let resize;
+  get("plots").clientWidth = 1080;
   const context = vm.createContext({
+    ResizeObserver: class {
+      constructor(callback) { resize = callback; }
+      observe(node) { assert.equal(node, get("plots")); }
+    },
     document, Blob, TextEncoder, crypto: webcrypto, setTimeout() {},
     URL: { createObjectURL: blob => blob, revokeObjectURL() {} },
     Option: class extends Element {
@@ -320,6 +350,17 @@ function openViewer() {
     const plots = get("plots");
     const figures = plots.children.filter(child => child.tag === "figure");
     assert.doesNotMatch(get("announce").textContent, /\d+\s*点/);
+    if (plots.classList.contains("overlay")) {
+      const marks = descendants(plots,"sample");
+      const selected = get("trend-values").tBodies[0].children;
+      for (const row of selected) {
+        const summary = get("comparison").tBodies[0].children.find(r => r.dataset.plmn === row.dataset.plmn);
+        assert.equal(row.children[0].textContent, summary.children[0].textContent);
+        const expected = summary.children[1].children[1].textContent.replaceAll(" ","");
+        assert.equal(row.children[2].textContent, expected);
+        assert.equal(marks.filter(m=>m.attrs["data-plmn"]===row.dataset.plmn).length, parseInt(expected,10));
+      }
+    }
     if (figures.length) assert.equal(figures.length, rows("comparison"));
     for (const [i, figure] of figures.entries()) {
       const cells = get("comparison").tBodies[0].children[i].children;
@@ -353,7 +394,8 @@ function openViewer() {
     if (format === "json") assert.equal(JSON.parse(text)[table].length, saveCount(table));
     return text;
   }
-  return { get, pick, drop, dropItems, mode, counts, save, saveCount, events };
+  return { get, pick, drop, dropItems, mode, counts, save, saveCount, events,
+    resize(width) { get("plots").clientWidth=width; resize(); } };
 }
 
 const filenames = {
@@ -401,27 +443,32 @@ const pickedFolder = (files, name) => files.map(file => ({
   name: file.name, text: () => file.text(), webkitRelativePath: name + "/" + file.name
 }));
 const imports = {
-  files: p => p.pick(samples),
-  folder: p => p.pick(pickedFolder(samples, "sample-data"), true),
-  droppedFiles: p => p.drop(samples.map(entry)),
-  droppedFolder: p => p.drop([directory(samples)]),
-  mixed: p => p.drop([entry(samples[2]), directory(samples.slice(0, 2))]),
-  handles: p => dropHandles(p, [folderHandle("sample-data", samples.map(fileHandle))]),
+  files: p => p.pick(demo),
+  folder: p => p.pick(pickedFolder(demo, "sample-data"), true),
+  droppedFiles: p => p.drop(demo.map(entry)),
+  droppedFolder: p => p.drop([directory(demo)]),
+  mixed: p => p.drop([entry(list), directory(demoScans)]),
+  handles: p => dropHandles(p, [folderHandle("sample-data", demo.map(fileHandle))]),
   nested: p => dropHandles(p, [
-    fileHandle(samples[2]),
+    fileHandle(list),
     folderHandle("記録 一式", [
-      folderHandle("2026-01-15", samples.slice(0, 2).map(fileHandle)),
+      folderHandle("2026-01-15", demoScans.map(fileHandle)),
       { kind: "file", name: "collection-events.log", getFile: () => assert.fail("opened a log") }
     ])
   ]),
   failedHandle: p => p.dropItems([
-    { kind: "file", getAsFileSystemHandle: () => Promise.reject(encodingError), webkitGetAsEntry: () => directory(samples) }
+    { kind: "file", getAsFileSystemHandle: () => Promise.reject(encodingError), webkitGetAsEntry: () => directory(demo) }
   ]),
-  plainItems: p => p.dropItems(samples.map(file => ({
+  plainItems: p => p.dropItems(demo.map(file => ({
     kind: "file", getAsFileSystemHandle: async () => null,
     webkitGetAsEntry() { throw encodingError; }, getAsFile: () => file
   }))),
-  filesOnly: p => p.dropItems([], samples)
+  filesOnly: p => p.dropItems([], demo)
+};
+const demoModes = {
+  eligible: [1, 5, 4, 10, 2, 2],
+  listed: [2, 10, 8, 15, 3, 2],
+  all: [3, 15, 12, 20, 4, 2]
 };
 const modes = {
   // Networks, chart points, traces, cells, network/band pairs, operator rows.
@@ -547,6 +594,113 @@ function checkRecordedDetails(page, networks) {
   }
 }
 
+const trendRows = p => p.get("trend-values").tBodies[0].children;
+const trendBoxes = p => p.get("trend-choices").children.map(label => label.children[0]);
+const changeTrend = (p, id, value) => p.get(id).onchange({target: {value}});
+function setSeries(page, codes) {
+  for (const box of trendBoxes(page)) {
+    if (box.checked === codes.includes(box.value)) continue;
+    box.checked = !box.checked;
+    box.onchange();
+  }
+  assert.deepEqual(trendRows(page).map(r => r.dataset.plmn).sort(), [...codes].sort());
+}
+function moveCursor(chart, key) {
+  let handled = false;
+  chart.events.keydown({key, preventDefault() { handled = true; }});
+  assert.ok(handled);
+}
+const position = mark => mark.attrs.transform.match(/translate\(([^ ]+) ([^)]+)\)/).slice(1).map(Number);
+
+// Check both the drawn coordinates and the pinned readout against the
+// independent per-scan calculation. Do not print the input or its identifiers.
+function checkRecordedTrends(page, networks, comparison, records) {
+  const codes = [...networks.keys()].filter(code => networks.get(code).size);
+  const get = page.get;
+  if (codes.length < 2) return;
+  assert.equal(get("trend-separate").checked, codes.length > 4);
+  const count = codes.reduce((n, code) => n + networks.get(code).size, 0);
+  const sampleNames = new Set();
+  const starts = records.filter(r => r.atctl?.operation?.command === "AT+QOPS")
+    .map(r => Date.parse(r.started_at)).sort((a,b) => a-b);
+  const named = comparison.filter(r => {
+    if (!r.operator_name || !r.observed_scans || sampleNames.has(r.operator_name)) return false;
+    sampleNames.add(r.operator_name);
+    return true;
+  }).slice(0, 3).map(r => r.plmn);
+  function checkValues(selected, metric) {
+    const plots = get("plots");
+    const charts = plots.children.flatMap(item => item.tag === "svg" ? [item] : item.children.filter(c => c.tag === "svg"));
+    const seen = new Set();
+    for (const chart of charts) {
+      const ticks = chart.children.filter(c => c.tag === "text" && c.attrs["text-anchor"] === "end" &&
+        /^−?\d+(\.\d+)?$/.test(c.textContent));
+      const [a,b] = ticks.map(t => Number(t.textContent.replace("−","-")));
+      const [base, next] = descendants(chart,"gridline").map(line => Number(line.attrs.y1));
+      const marks = descendants(chart,"sample");
+      for (const mark of marks) {
+        const code = mark.attrs["data-plmn"], cycle = Number(mark.attrs["data-cycle"]);
+        assert.ok(selected.includes(code));
+        seen.add(code+"/"+cycle);
+        const point = networks.get(code).get(cycle);
+        const y = position(mark)[1];
+        assert.ok(Math.abs(a + (y - base) * (b - a) / (next - base) - point[metric]) < 1e-6);
+      }
+      if (!plots.classList.contains("overlay")) continue;
+      moveCursor(chart,"Home");
+      const cycles = new Set();
+      const [axis] = descendants(chart,"gridline");
+      const length = axis.attrs.x2 - axis.attrs.x1;
+      for (let i=0; i<Number(chart.attrs["aria-valuemax"]); i++) {
+        if (i) moveCursor(chart,"ArrowRight");
+        const cycle = Number(get("trend-time").textContent.match(/測定(\d+)回目/)[1]);
+        assert.ok(!cycles.has(cycle));
+        cycles.add(cycle);
+        if (get("axis-elapsed").checked && starts.at(-1) > starts[0]) {
+          const [line] = descendants(chart,"scan-line");
+          const fraction = (starts[i] - starts[0]) / (starts.at(-1) - starts[0]);
+          assert.ok(Math.abs((line.attrs.x1-axis.attrs.x1)/length - fraction) < 1e-8);
+          const seconds = Math.round((starts[i]-starts[0])/1000);
+          const m = get("trend-time").textContent.match(/開始から(?:(\d+)分)?(?:(\d+)秒)?/);
+          assert.equal(Number(m[1] || 0)*60 + Number(m[2] || 0), seconds);
+        }
+        assert.equal(trendRows(page).length, selected.length);
+        const pinned = descendants(chart,"selected-point");
+        assert.equal(pinned.length, selected.filter(code => networks.get(code).has(cycle)).length);
+        for (const row of trendRows(page)) {
+          const point = networks.get(row.dataset.plmn).get(cycle);
+          assert.equal(row.children[1].textContent, display(point?.[metric]));
+        }
+      }
+    }
+    assert.equal(seen.size, selected.reduce((n,code) => n + networks.get(code).size,0));
+  }
+  for (const metric of ["quality", "power"]) {
+    changeTrend(page, "metric", metric);
+    changeTrend(page, "trend-layout", "separate");
+    checkValues(codes, metric);
+    changeTrend(page, "trend-layout", "overlay");
+    setSeries(page, codes);
+    assert.equal(descendants(get("plots"),"sample").length, count);
+    checkValues(codes, metric);
+  }
+  if (named.length === 3) {
+    setSeries(page, named);
+    if (!get("trend-axis").hidden) changeTrend(page, "trend-axis", "elapsed");
+    checkValues(named, "power");
+    const selected = get("trend-time").textContent;
+    page.resize(288);
+    assert.equal(descendants(get("plots"),"series-name").length, 0);
+    assert.equal(get("trend-time").textContent, selected);
+    page.resize(1080);
+    const names = descendants(get("plots"),"series-name");
+    const ys = names.map(n => +n.attrs.y).sort((a,b) => a-b);
+    assert.ok(ys.every((y,i) => i === 0 || y - ys[i-1] >= 21));
+    console.log("PASS three named networks,", descendants(get("plots"),"sample").length, "RSRP points");
+  }
+  console.log("PASS individual and overlaid coordinates and pinned values,", count, "per metric");
+}
+
 const recorded = process.argv.slice(2);
 // Compare a saved day locally without printing any records or identifiers.
 if (recorded.length === 1) {
@@ -575,11 +729,13 @@ if (recorded.length === 1) {
       p.get("metric").onchange({ target: { value: "power" } });
     }
     for (const p of pages.slice(1)) assert.deepEqual(p.counts(), pages[0].counts());
+    const beforeGraph = [];
     for (const table of Object.keys(filenames)) {
       if (!hasOperators && table === "operators") continue;
       for (const format of ["json", "csv", "tsv"]) {
         const reports = await Promise.all(pages.map(p => p.save(table, format)));
         assert.ok(reports.every(r => r === reports[0]), mode + " " + table + " " + format + " differs by import path");
+        beforeGraph.push([table, format, reports[0]]);
       }
     }
     const view = JSON.parse(await pages[0].save("comparison", "json"));
@@ -633,6 +789,11 @@ if (recorded.length === 1) {
       }
       checkRecordedDetails(p, byNetwork);
     }
+    checkRecordedTrends(pages[0], byNetwork, view.comparison, records);
+    for (const [table, format, expected] of beforeGraph) {
+      assert.ok(await pages[0].save(table,format) === expected, table + " " + format + " changed with chart settings");
+    }
+    pages[0].get("reset-conditions").click();
     console.log("PASS", mode, files.length, "files,", view.coverage.normal_scans, "scans,",
       view.comparison.length, "networks,", cells.length, "cells,", zeros.length, "excluded rows,",
       [...new Set(view.comparison.map(row => row.observed_scans))].join("/"), "observations per network");
@@ -681,9 +842,11 @@ for (const [via, load] of Object.entries(imports)) {
   await load(p);
   checkGuidance(p.get, true);
   assert.equal(p.get("message").textContent, "");
-  assert.deepEqual(p.counts(), modes.eligible, "initial filter via " + via);
-  for (const [mode, counts] of Object.entries(modes)) {
+  assert.deepEqual(p.counts(), demoModes.eligible, "initial filter via " + via);
+  for (const [mode, counts] of Object.entries(demoModes)) {
     p.mode(mode);
+    assert.equal(p.get("trend-layout").hidden, mode==="eligible");
+    assert.equal(p.get("trend-readout").hidden, mode==="eligible");
     assert.deepEqual(p.counts(), counts, mode + " via " + via);
     assert.equal(p.get("exclusion-notice").hidden, true);
     for (const [table, length] of Object.entries({
@@ -702,13 +865,13 @@ for (const [via, load] of Object.entries(imports)) {
 }
 assert.deepEqual(reference.get("all/comparison").comparison.map(
   r => [r.plmn, r.rsrp_median_dbm, r.rsrq_median_db]),
-  [["00102", -75, -14.5], ["00101", -86, -11], ["00103", -100, -16]]);
+  [["00102", -75, -14], ["00101", -86, -11], ["00103", -99, -16]]);
 assert.deepEqual(reference.get("eligible/bands").bands.map(
-  r => [r.band, r.strongest_scans]), [["B1", 2], ["B3", 0]]);
+  r => [r.band, r.strongest_scans]), [["B1", 5], ["B3", 0]]);
 assert.deepEqual(reference.get("eligible/operators").operators.map(
   r => r.operator_status), [1, 3]);
 assert.deepEqual(reference.get("eligible/cells").cells.map(
-  r => r.rssi_dbm), [-59, -66, -61, -66]);
+  r => r.rssi_dbm), [-59, -66, -61, -66, -55, -65, -62, -68, -60, -66]);
 
 const recovery = openViewer();
 const malformed = new File(["{"], "broken.json");
@@ -769,6 +932,124 @@ console.log("PASS initial and additional import errors, retained comparison, res
 
 const original = JSON.parse(await samples[0].text());
 const asFile = record => new File([JSON.stringify(record)], "test.json");
+
+const overlay = openViewer();
+await overlay.pick(demo);
+overlay.mode("all");
+const graph = overlay.get;
+const chart = () => graph("plots").children[0];
+const valuesAtCursor = () => Object.fromEntries(trendRows(overlay).map(r => [r.dataset.plmn, r.children[1].textContent]));
+const styles = () => trendBoxes(overlay).map((box,i) => {
+  const symbol = graph("trend-choices").children[i].children[1].children[0].attrs;
+  const mark = descendants(chart(),"sample").find(m => m.attrs["data-plmn"] === box.value);
+  assert.equal(mark.attrs.style, symbol.style);
+  assert.equal(descendants(mark,"point")[0].attrs.d, symbol.d);
+  return [box.value, symbol.style, symbol.d];
+});
+const allExports = () => Promise.all(Object.keys(filenames).flatMap(table =>
+  ["csv", "tsv", "json"].map(format => overlay.save(table, format))));
+const initialExports = await allExports();
+const initialStyles = styles();
+assert.equal(new Set(initialStyles.map(s=>s[1])).size,3);
+assert.equal(new Set(initialStyles.map(s=>s[2])).size,3);
+assert.ok(graph("trend-overlay").checked && graph("axis-finish").checked);
+assert.equal(graph("trend-count").textContent,"3 / 3");
+assert.equal(chart().attrs.role,"slider");
+assert.equal(chart().attrs["aria-valuemax"],"5");
+assert.equal(descendants(chart(),"series-name").length,3);
+assert.ok(graph("trend-prev").disabled && graph("trend-pair").hidden);
+const middle = descendants(chart(),"sample").find(m => m.attrs["data-cycle"]==="3");
+const x = position(middle)[0];
+chart().events.click({clientX:10+x+1});
+assert.equal(+descendants(chart(),"scan-line")[0].attrs.x1,x);
+assert.equal(descendants(chart(),"selected-point").length,3);
+assert.match(graph("trend-time").textContent,/09:10:25.*測定3回目/);
+assert.deepEqual(valuesAtCursor(),{"00101":"−78","00102":"−96","00103":"−86"});
+changeTrend(overlay,"trend-axis","elapsed");
+assert.equal(graph("trend-time").textContent,"開始から10分　測定3回目");
+overlay.resize(288);
+assert.equal(descendants(chart(),"series-name").length,0);
+assert.equal(chart().attrs.viewBox,"0 0 288 226");
+assert.equal(graph("trend-time").textContent,"開始から10分　測定3回目");
+changeTrend(overlay,"metric","quality");
+assert.deepEqual(valuesAtCursor(),{"00101":"−9","00102":"−17","00103":"−11"});
+assert.match(chart().attrs["aria-valuetext"],/10分.*Alpha.*−9 dB/);
+assert.deepEqual(styles(), initialStyles);
+overlay.resize(1080);
+moveCursor(chart(),"End");
+assert.ok(graph("trend-next").disabled);
+moveCursor(chart(),"ArrowLeft");
+assert.match(graph("trend-time").textContent,/15分/);
+graph("trend-prev").click();
+const pairBefore = [graph("first-code").value, graph("second-code").value];
+setSeries(overlay, ["00101","00103"]);
+assert.equal(graph("trend-pair").hidden,false);
+assert.deepEqual([graph("first-code").value, graph("second-code").value], pairBefore);
+changeTrend(overlay,"trend-layout","separate");
+assert.equal(graph("plots").children.length,3);
+changeTrend(overlay,"trend-layout","overlay");
+assert.deepEqual(valuesAtCursor(),{"00101":"−9","00103":"−11"});
+assert.ok((await allExports()).every((v,i) => v === initialExports[i]));
+graph("trend-pair").click();
+assert.ok(graph("pair").open && graph("first-code").focused);
+assert.deepEqual([graph("first-code").value, graph("second-code").value], ["00101","00103"]);
+const jump = trendRows(overlay)[0].children[3].children[0];
+jump.click();
+assert.equal(graph("raw-code").value,"00101");
+assert.deepEqual(JSON.parse(await overlay.save("cells","json")).cells.map(r=>r.cycle),[3,3]);
+overlay.resize(288);
+assert.equal(trendRows(overlay)[0].children[3].children[0], jump);
+graph("back-comparison").click();
+assert.ok(jump.focused);
+assert.deepEqual(valuesAtCursor(),{"00101":"−9","00103":"−11"});
+setSeries(overlay, []);
+assert.ok(graph("trend-readout").hidden);
+assert.match(graph("plots").textContent,/選んでください/);
+setSeries(overlay, ["00102"]);
+assert.ok(graph("trend-pair").hidden);
+graph("time-from").value="09:05";
+graph("time-from").events.change();
+moveCursor(chart(),"Home");
+assert.equal(graph("trend-time").textContent,"開始から5分　測定2回目");
+graph("reset-conditions").click();
+assert.ok(graph("trend-layout").hidden);
+
+// Same carrier name and readings, different PLMNs. Four is not a hard cap.
+for (const size of [4,5]) {
+  const page = openViewer(), record = structuredClone(original);
+  for (let i=4; i<=size; i++) {
+    record.atctl.lines.splice(-1,0,original.atctl.lines[1].replace("00101","0010"+i),original.atctl.lines[2]);
+  }
+  record.atctl.response = record.atctl.lines.join("\r\n")+"\r\n";
+  await page.pick([asFile(record)]);
+  assert.equal(page.get("trend-overlay").checked,size===4);
+  if (size===5) {
+    changeTrend(page,"trend-layout","overlay");
+    assert.ok(!trendBoxes(page).some(b=>b.checked));
+    setSeries(page,trendBoxes(page).map(b=>b.value));
+  }
+  assert.ok(page.get("trend-axis").hidden && page.get("trend-prev").hidden);
+  assert.equal(descendants(page.get("plots"),"series-name").length,0);
+  assert.equal(descendants(page.get("plots"),"sample").length,size);
+  assert.equal(new Set(trendRows(page).map(r=>r.children[0].textContent)).size,size);
+}
+const mixedRuns = openViewer();
+await mixedRuns.pick([samples[1],asFile({...original,context:{...original.context,run_id:"another-run"}})]);
+assert.ok(mixedRuns.get("trend-axis").hidden);
+const irregular = openViewer();
+await irregular.pick([samples[0],asFile({...JSON.parse(await samples[1].text()),
+  started_at:"2026-01-15T09:05:10.000+09:00"}),demoScans[2]]);
+const fractionAtSecondScan = () => {
+  const [a,b,c] = descendants(irregular.get("plots"),"sample").slice(0,3).map(m=>position(m)[0]);
+  return (b-a)/(c-a);
+};
+assert.equal(fractionAtSecondScan(), 0.5);
+changeTrend(irregular,"trend-axis","elapsed");
+assert.ok(Math.abs(fractionAtSecondScan() - 309/600) < 1e-8);
+irregular.get("trend-next").click();
+assert.match(irregular.get("trend-time").textContent,/開始から5分9秒/);
+console.log("PASS overlay, distinct PLMNs, time origin, cursor, narrow charts, pair, source rows and unchanged exports");
+
 // An unsuccessful addition must not hide a warning about records still open.
 const conflict = openViewer();
 await conflict.pick([samples[0], asFile({...original, finished_at:"2026-01-15T09:00:26.000+09:00"})]);
@@ -808,6 +1089,8 @@ assert.equal(JSON.parse(await task.save("operators", "json")).operators.length, 
 await task.drop([directory(samples.slice(0, 2))]);
 checkGuidance(ui, true);
 assert.deepEqual(task.counts(), modes.eligible);
+const alphaBands = JSON.parse(await task.save("bands","json")).bands;
+assert.deepEqual(alphaBands.map(r=>[r.band,r.strongest_scans]), [["B1",2],["B3",0]]);
 assert.equal(ui("decision").hidden, true);
 assert.equal(ui("pair").hidden, true);
 assert.match(ui("snapshot").textContent, /09:09:00/);
@@ -836,11 +1119,11 @@ ui("second-code").onchange({target: ui("second-code")});
 ui("band-code").value = "00101";
 ui("band-code").onchange();
 assert.equal(task.saveCount("bands"), 2);
-const alphaBands = reference.get("eligible/bands").bands;
 assert.deepEqual(JSON.parse(await task.save("bands", "json")).bands, alphaBands);
 await checkDelimitedExports(task, "bands", alphaBands);
 assert.equal(task.saveCount("comparison"), 2);
 assert.equal(task.saveCount("cells"), 6);
+ui("trend-layout").onchange({target:{value:"separate"}});
 const mark = ui("plots").children[0].children[1].children.find(c => c.className === "sample");
 assert.equal(mark.attrs.tabindex, "0");
 for (const key of ["Enter", " "]) {
@@ -939,6 +1222,7 @@ uneven.mode("all");
 for (const metric of ["power", "quality"]) {
   uneven.get("metric").onchange({ target: { value: metric } });
   assert.deepEqual(uneven.counts().slice(0, 3), [3, 4, 1]);
+  uneven.get("trend-layout").onchange({target:{value:"separate"}});
   const captions = uneven.get("plots").children.map(f => f.children[0].textContent);
   assert.deepEqual(captions, ["Beta00102観測 1/2回", "Alpha00101観測 2/2回", "Gamma00103観測 1/2回"]);
 }
@@ -1152,6 +1436,7 @@ assert.match(filtered.get("exclusion-count").textContent, /1行/);
 assert.match(filtered.get("announce").textContent, /比較から除外.*1行/);
 assert.deepEqual(filtered.counts(), modes.eligible);
 const expectedCells = structuredClone(reference.get("eligible/cells"));
+expectedCells.cells = expectedCells.cells.filter(row=>row.cycle<=2);
 assert.deepEqual(Object.keys(expectedCells.cells[0]), [
   "cycle", "started_at", "finished_at", "status", "operator_long", "operator_short", "plmn", "cell_index", "rat",
   "channel", "pci", "tac", "cell_id", "rsrp_dbm", "rsrq_db", "cba", "band", "downlink_mhz", "rssi_dbm"
@@ -1241,6 +1526,9 @@ assert.ok(noValues.get("show-excluded").hidden);
 assert.equal(noValues.get("raw").tHead.children[0].children.length, 18);
 noValues.mode("all");
 assert.equal(noValues.get("show-excluded").hidden, false);
+assert.equal(noValues.get("trend-unavailable").hidden,false);
+assert.match(noValues.get("trend-unavailable").textContent,/Alpha（00101）.*0\/1回.*比較できる値なし/);
+noValues.get("trend-layout").onchange({target:{value:"separate"}});
 assert.match(noValues.get("plots").textContent, /比較できる値なし/);
 
 // Quectel's RSRQ=0 example omits RSSI. A tied cell has a recorded RSSI of zero.
@@ -1283,6 +1571,11 @@ await gap.pick([asFile(missing), samples[1]]);
 assert.deepEqual(gap.counts(), [3, 3, 0, 4, 4, 0]);
 assert.equal(gap.get("coverage").textContent, "測定成功 1回　欠測 1回　失敗 0回　未実行 0回　結果不明 0回");
 assert.equal(gap.get("problems").hidden, true);
+moveCursor(gap.get("plots").children[0],"Home");
+assert.equal(descendants(gap.get("plots"),"selected-point").length,0);
+assert.ok(trendRows(gap).every(row => row.children[1].textContent === "—" && !row.children[3].children.length));
+gap.get("trend-next").click();
+assert.equal(descendants(gap.get("plots"),"selected-point").length,3);
 
 // Only the valid sample contributes cells. Skipped/uncertain slots have no
 // modem response, whereas errors and timeouts have their own scan records.

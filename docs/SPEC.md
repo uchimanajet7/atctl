@@ -4993,7 +4993,8 @@ in the picker group. Use the same colors for initial selection and additions.
 | --- | --- |
 | Top rule and primary folder button | Celeste `#34CDD7` with Gray darkest `#1E1D21` for button text |
 | Body and headings | Gray darkest on white |
-| Controls, borders, links, chart lines and markers | Celeste darker `#005F65` on white or pale backgrounds |
+| Controls, borders, links and single-network charts | Celeste darker `#005F65` on white or pale backgrounds |
+| Multiple networks | Distinct dark series colors from the Soracom palette on white, with network labels and marker shapes |
 | Primary hover and focus outlines | Celeste darkest `#023F43` with white text on dark fills |
 | Comparison row emphasis | Celeste lightest `#D7F8FA` |
 | Drop area and drag overlay | Celeste bright `#EDFDFE` |
@@ -5069,18 +5070,61 @@ consistent units, align numbers and contain horizontal overflow within
 tables. See the [UK Analysis Function table guidance](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-tables/)
 and [Digital Agency table accessibility guidance](https://design.digital.go.jp/dads/components/table/accessibility/).
 
-Each LTE trend chart must show its network name or PLMN and **観測 12/12回**
-with the actual counts for the selection. Use the same denominator and
-numerator as the comparison table for RSRP and RSRQ. Count a network at
-most once per successful scan with a representative value. Omit the point
-total across networks. Use shared time and value scales within each metric,
-isolated points for single readings and breaks at missing observations.
-Link points to the matching scan and network by pointer or keyboard.
-Allow returning to the comparison with its conditions intact. See
-[ONS small multiples](https://service-manual.ons.gov.uk/data-visualisation/chart-types/small-multiple-charts),
-[ONS missing data](https://service-manual.ons.gov.uk/data-visualisation/chart-types/line-chart)
-and W3C guidance on [chart descriptions](https://www.w3.org/WAI/tutorials/images/complex/)
+In **電波の推移**, let users check whether another network stayed strong
+when a candidate weakened. Use the same per-scan representatives and
+observation counts as the comparison table. Identify each network by
+name when available and always by PLMN, even when names or values match.
+Show observations out of successful scans per network, never a total
+across networks. Keep one metric and one common scale at a time for
+strength (RSRP, dBm) or quality (RSRQ, dB). Draw single observations as
+points. Break lines at skipped, failed, missing and excluded observations
+and across gaps in the selected daily time range. Show undated observations
+separately as unconnected points. See the ONS guidance on
+[lines](https://service-manual.ons.gov.uk/data-visualisation/chart-types/line-chart),
+[axes](https://service-manual.ons.gov.uk/data-visualisation/guidance/axes-and-gridlines)
+and [small multiples](https://service-manual.ons.gov.uk/data-visualisation/chart-types/small-multiple-charts).
+
+| Networks with observations | Initial display |
+| --- | --- |
+| None | Explain that there are no points to plot. |
+| One | Show individual charts without a layout switch. |
+| Two to four | Overlay all observed networks on one chart. |
+| Five or more | Start with individual charts. Let the user choose which networks to overlay. |
+
+Four is a [readability guideline](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-charts/),
+not a selection limit. Use [radio buttons](https://design.digital.go.jp/dads/components/radio/usage/)
+for **重ねて比較** and **個別に表示**, the metric and the time axis.
+Use [checkboxes](https://design.digital.go.jp/dads/components/checkbox/usage/)
+in the overlay legend. Show the selected count and prompt for a selection
+when empty. Keep a PLMN's color and symbol stable while exploring the site.
+Use [direct labels](https://service-manual.ons.gov.uk/data-visualisation/build-specifications/chart-elements)
+at the right edge when they fit without overlap. The legend and the
+selected scan's values must work at narrow widths and without color.
+
+Use measurement finish time by default. Offer **経過時間** when the
+displayed scans have start times and share a known recording run. Use
+actual start offsets from the first loaded scan in that run. Filtering
+out that first scan must not move the origin. The comparison period and
+time grouping still use finish times.
+
+In the overlay, select a scan by click, tap or keyboard. Pin a vertical
+line and mark all observations for that exact scan. Show the time, scan
+number, network values, observation counts and links to matching cells
+below the graph. Keep missing values distinct from zero. With two selected
+networks, offer an explicit action to open their detailed comparison.
+Individual chart points continue to open the source rows directly. Return
+to the originating control with filters, graph selection and scan intact.
+Switching metrics preserves the selected networks and scan. Graph settings
+alone never change comparison filters, details, source rows or downloads.
+See [Google Cloud Monitoring](https://docs.cloud.google.com/monitoring/charts/working-with-charts),
+[Grafana time series](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/time-series/),
+[W3C chart descriptions](https://www.w3.org/WAI/tutorials/images/complex/)
 and [keyboard access](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html).
+
+The fictional sample must demonstrate a change of leader and a recovery
+in the same run. Verify both layouts against the same saved records,
+including identical trajectories, irregular times, gaps, navigation
+and unchanged exports under graph-only selections.
 
 Keep the following analyses under **詳細な比較**, following the
 [ONS guidance on prioritising information](https://service-manual.ons.gov.uk/data-visualisation/guidance/dashboards).
