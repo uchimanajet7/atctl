@@ -221,7 +221,6 @@ input[type=file]{display:none}
 #operator-hint{max-width:100%;text-wrap:balance}
 #no-records{margin-top:2rem;overflow-wrap:anywhere}
 #no-records h2{font-size:1.2rem}
-#no-records h3{margin-top:1rem;margin-bottom:.2rem}
 #measurement-guide{display:inline-block;max-width:100%;text-wrap:balance;text-underline-offset:.16em}
 #site-select{min-width:0;max-width:100%}
 #site-choice label{min-width:0;max-width:100%;flex:1 1 20rem}
@@ -236,7 +235,7 @@ input[type=file]{display:none}
     <img src="./favicon.svg" alt="">
     <span>4G（LTE）の電波をキャリア別に比較する</span>
   </h1>
-  <p class="subtitle" id="intro">測定記録から、どのキャリアの電波が強く、安定して届いていたかを比較できます。</p>
+  <p class="subtitle" id="intro">測定記録から、設置場所での各キャリアの電波の強さ、品質、時間による変動を比較できます。</p>
 </header>
 <div id="drop-overlay" hidden>ここで離すと記録を開きます</div>
 <div id="drop-zone" class="import-zone" role="group" aria-label="測定記録の読み込み" aria-describedby="import-hint operator-hint">
@@ -261,9 +260,6 @@ input[type=file]{display:none}
 <p class="warn" id="message" role="alert" hidden></p>
 <section id="no-records" aria-labelledby="no-records-title">
   <h2 id="no-records-title">測定記録がない場合</h2>
-  <h3>モデムなしで試す</h3>
-  <p id="sample-help">付属の <code>sample-data</code> フォルダーを開きます。</p>
-  <h3>自分で測定する</h3>
   <p><a id="measurement-guide" href="./README-ja.md" target="_blank" rel="noopener noreferrer">Onyxで測定する手順（新しいタブで開きます）<span aria-hidden="true">↗</span></a></p>
 </section>
 <noscript>記録を開いて比較するには、ブラウザーのJavaScriptを有効にしてください。</noscript>
@@ -304,7 +300,7 @@ input[type=file]{display:none}
   <p id="problems" class="meta" hidden></p>
   <details id="gaps" hidden><summary id="gap-count"></summary><div id="gap-list"></div></details>
   <div id="decision" class="decision" hidden></div>
-  <p class="note" id="method">観測回数は、成功した測定のうち比較できる値が得られた回数です。強さと品質は値が大きいほど良好です（−80 dBm は −90 dBm より強い）。<br>普段の強さは中央値、弱いときの強さはP10（弱い順で約10%の位置）、最も弱かったときは最小値で比べます。</p>
+  <p class="note" id="method">観測回数は、測定に成功した回のうち、比較できる電波を観測した回数です。強さと品質は値が大きいほど良好です（−80 dBm は −90 dBm より強い）。<br>普段の強さは中央値、弱いときの強さはP10（弱い順で約10%の位置）、最も弱かったときは最小値で比較できます。<br>表は電波の強さの中央値順です。電波の強さや品質だけでは、接続の可否や通信速度はわかりません。</p>
   <div class="scroll">
     <table id="comparison" role="table">
       <caption>ネットワーク（PLMN）ごとの電波の比較</caption>
@@ -323,7 +319,7 @@ input[type=file]{display:none}
   <button class="link" id="exclusion-count" type="button" aria-controls="raw-section" hidden></button>
   <details class="source-details" id="network-details">
     <summary>最も弱かった時刻・品質の範囲・制限セルの内訳</summary>
-    <p class="note">各測定で、ネットワークごとに比較に使えるアクセス制限のないセル（CBA=0）から最も強い電波を選びます。最も強いセルが複数あれば、その品質の中央値をその回の代表値にします。品質の範囲には同率の全セルを含め、グラフと品質の中央値には各回の代表値を使います。制限セル（CBA=1）しかない回は別に数えます。接続の可否や通信速度はこの比較だけでは分かりません。</p>
+    <p class="note">各測定で、ネットワークごとに比較に使えるアクセス制限のないセル（CBA=0）から最も強い電波を選びます。最も強いセルが複数あれば、その品質の中央値をその回の代表値にします。品質の範囲には同率の全セルを含め、グラフと品質の中央値には各回の代表値を使います。制限セル（CBA=1）しかない回は別に数えます。</p>
     <div class="scroll" tabindex="0" aria-label="ネットワークごとの内訳">
       <table id="network-stats"><caption>ネットワークごとの内訳</caption>
         <thead><tr><th scope="col">キャリア・PLMN</th><th scope="col">最も弱かった測定時刻</th><th scope="col" class="num">品質の範囲（RSRQ、dB）</th><th scope="col" class="num">制限セルのみ（回）</th></tr></thead>
@@ -877,7 +873,7 @@ function renderSummary(v,p) {
   const days=new Set(dated.map(s=>s.finish.day)), offsets=[...new Set(dated.map(s=>s.finish.offset))];
   const mask=id("mask-select").value;
   const unknown=state.scans.filter(s=>s.finish.ms===null && (!mask || s.mask===mask)).length;
-  const daysText=days.size?"実測 "+days.size+"日間":v.scans.length?"実測日数不明":"実測 0日間";
+  const daysText="記録日数 "+(!days.size && v.scans.length?"不明":days.size+"日");
   const outcomes={no_cells:0,error:0,timeout:0};
   for(const scan of v.scans) if(scan.status!=="ok") outcomes[scan.status]++;
   const skipped=v.gaps.filter(g=>g.reason!=="unverified").length;

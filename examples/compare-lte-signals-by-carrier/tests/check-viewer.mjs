@@ -21,11 +21,17 @@ assert.equal(new Set(ids).size, ids.length);
 for (const [, targets] of markup.matchAll(/aria-(?:controls|labelledby|describedby)="([^"]+)"/g)) {
   for (const target of targets.split(/\s+/)) assert.ok(ids.includes(target), target);
 }
-const order = ["drop-zone", "operator-hint", "no-records", "sample-help", "measurement-guide", "conditions", "mask-choice", "comparison", "plots", "pair", "frequency-details", "time-details", "bands", "operators", "raw"];
+const order = ["drop-zone", "operator-hint", "no-records", "measurement-guide", "conditions", "mask-choice", "method", "comparison", "plots", "pair", "frequency-details", "time-details", "bands", "operators", "raw"];
 for (const [index, id] of order.entries()) assert.ok(ids.indexOf(id) > (index ? ids.indexOf(order[index - 1]) : -1));
 const heading = markup.match(/<table id="comparison"[\s\S]*?<thead[^>]*>([\s\S]*?)<\/thead>/)[1];
 assert.deepEqual([...heading.matchAll(/<th\b[^>]*>([^<]+)/g)].map(m => m[1]),
   ["キャリア・PLMN", "観測回数", "強さの中央値", "弱いときの強さ（P10）", "最小値", "最大値", "品質の中央値"]);
+assert.match(markup, /id="intro">[^<]*設置場所[^<]*強さ、品質、時間による変動/);
+const method = markup.match(/<p class="note" id="method">([\s\S]*?)<\/p>/)[1];
+assert.match(method, /観測回数.*測定に成功.*中央値.*P10.*最小値/);
+assert.match(method, /強さと品質.*値が大きいほど良好.*−80\s*dBm.*−90\s*dBm.*より強い/);
+assert.match(method, /P10.*弱い順.*10%/);
+assert.match(method, /中央値順.*強さや品質だけでは、接続の可否や通信速度はわかりません/);
 for (const [, href] of markup.matchAll(/href="(\.\.?\/[^"]+)"/g)) {
   await access(new URL(href, root));
 }
@@ -38,8 +44,7 @@ for (const control of picker.matchAll(/<button type="button" id="pick-\w+"[^>]*>
 }
 assert.match(markup, /<input id="json-files" type="file" multiple /);
 assert.match(markup, /<input id="json-folder" type="file" webkitdirectory /);
-// File choices and their descriptions belong to the drop area. Both
-// alternatives for people without records belong in a separate section.
+// Keep the link for recording at the site separate from the import controls.
 const start = markup.slice(markup.indexOf('id="drop-zone"'), markup.indexOf('id="conditions"'));
 assert.doesNotMatch(start, /<(?:details|summary)\b/);
 const drop = start.match(/^id="drop-zone"[^>]*>[\s\S]*?<\/div>\s*([\s\S]*?)<\/div>/)[0];
@@ -50,13 +55,12 @@ assert.match(drop, /id="operator-hint"[^>]*>SIMの事業者一覧も開くと、
 assert.doesNotMatch(drop, /sample-data|measurement-guide|no-records/);
 const help = start.match(/<section id="no-records" aria-labelledby="no-records-title">([\s\S]*?)<\/section>/)[1];
 assert.match(help, /<h2 id="no-records-title">測定記録がない場合<\/h2>/);
-const paths = help.split(/<h3>([^<]+)<\/h3>/);
-assert.deepEqual([paths[1], paths[3]], ["モデムなしで試す", "自分で測定する"]);
-assert.match(paths[2], /<p id="sample-help">付属の <code>sample-data<\/code> フォルダーを開きます。<\/p>/);
-assert.doesNotMatch(help, /operator-hint|事業者一覧|<button/);
+assert.doesNotMatch(start, /sample-data|sample-help|モデムなしで試す/);
+assert.doesNotMatch(help, /operator-hint|事業者一覧|<button|<h3/);
+assert.equal(help.match(/<a\b/g).length, 1);
 const allNetworks = markup.match(/<input\b[^>]*name="mode" value="all"[^>]*>([^<]+)/)[1];
 assert.ok(!start.includes(allNetworks));
-const [, guide, guideLabel] = paths[4].match(/(<a\b[^>]*\bid="measurement-guide"[^>]*>)([^<]*)<span aria-hidden="true">↗<\/span><\/a>/);
+const [, guide, guideLabel] = help.match(/(<a\b[^>]*\bid="measurement-guide"[^>]*>)([^<]*)<span aria-hidden="true">↗<\/span><\/a>/);
 assert.match(guide, /href="\.\/README-ja\.md"/);
 assert.doesNotMatch(guide, /hidden|tabindex="-1"/);
 assert.match(guide, /target="_blank"/);
@@ -130,12 +134,13 @@ const expectedGroups = [
 ];
 for (const source of ["README.md", "README-ja.md"]) {
   const content = await readFile(new URL(source, root), "utf8");
-  const sampleGuide = content.split(/^### 1\./m)[0];
-  for (const label of ["sample-data", "Alpha", "Beta", "Gamma", "経過時間", "−78 dBm", "−86 dBm", "−96 dBm",
-    allNetworks, "測定記録がない場合", "モデムなしで試す", "自分で測定する", "Onyxで測定する手順"]) {
-    assert.ok(sampleGuide.includes(label), source + " missing " + label);
+  const intro = content.split(/^### 1\./m)[0];
+  assert.match(intro, /\]\(compare-lte-signals\.html\)/, source);
+  for (const label of ["測定記録がない場合", "Onyxで測定する手順"]) {
+    assert.ok(intro.includes(label), source + " missing " + label);
   }
-  for (const label of ["重ねて比較", "個別に表示", "前の測定", "次の測定", "この2つのネットワークを詳しく比較"]) {
+  for (const label of [allNetworks, "照会時に利用可能または登録中", "経過時間", "重ねて比較", "個別に表示",
+                       "前の測定", "次の測定", "元データ", "比較に戻る", "この2つのネットワークを詳しく比較"]) {
     assert.ok(content.includes(label) && markup.includes(label), source + " missing chart operation " + label);
   }
   const chartGuide = content.slice(content.indexOf("重ねて比較"),content.indexOf("この2つのネットワークを詳しく比較"));
@@ -149,6 +154,11 @@ for (const source of ["README.md", "README-ja.md"]) {
   const steps = content.split(/^### (?=\d+\. )/m).slice(1);
   assert.deepEqual(steps.map(s => Number.parseInt(s, 10)), [1, 2, 3, 4, 5], source);
   const [prepare, setup, choose, operators, view] = steps;
+  for (const label of ["記録日数", "キャリア別の比較", "P10", "RSRP", "RSRQ", "電波の推移", "詳細な比較"]) {
+    assert.ok(view.includes(label), source + " missing " + label);
+  }
+  assert.doesNotMatch(prepare + setup, /cargo build/);
+  assert.match(view, /\(cd \.\.\/\.\. && cargo build --locked\)/);
   if (source === "README-ja.md") assert.match(prepare, /^1\. Macとモデムを準備する\r?\n/);
   assert.match(prepare, /^atctl devices$/m, source);
   assert.match(setup, /^records="\$PWD\/\.\.\/measurements\/site-a"\r?\ncd examples\/compare-lte-signals-by-carrier\r?\n```/m, source);
@@ -205,7 +215,7 @@ for (const source of ["README.md", "README-ja.md"]) {
   assert.match(content, /実行.{0,25}成功.{0,20}失敗.{0,20}結果不明/);
   assert.doesNotMatch(content, /電波測定成功|走査範囲を再確認します（|TCP確認応答を受信しました/);
 }
-console.log("PASS grouped import hints, separate sample and recording paths, local guide and both READMEs");
+console.log("PASS import hints, recording guide, comparison guidance and both README workflows");
 const demo = await Promise.all(
   (await readdir(new URL("sample-data/", root))).filter(name => name.endsWith(".json")).sort().map(async name =>
     new File([await readFile(new URL("sample-data/" + name, root))], name))
@@ -215,7 +225,8 @@ const list = demo.find(f=>f.name.startsWith("operator-scan-"));
 assert.equal(demoScans.length, 5);
 assert.equal(demo.length, 6);
 for (const file of demo) {
-  const {atctl} = JSON.parse(await file.text());
+  const {atctl, context} = JSON.parse(await file.text());
+  assert.match(context.site_name, /架空データ/);
   assert.equal(atctl.response, atctl.lines.join("\r\n")+"\r\n");
 }
 // The collector mock and the focused two-scan cases below use the first two readings.
@@ -926,6 +937,10 @@ for (const [via, load] of Object.entries(imports)) {
   checkGuidance(p.get, false);
   await load(p);
   checkGuidance(p.get, true);
+  assert.equal(p.get("site-note").hidden, false);
+  assert.match(p.get("site-note").textContent, /架空データ/);
+  assert.match(p.get("period-text").textContent, /^記録日数 1日　/);
+  assert.equal(p.get("method").hidden, false);
   assert.equal(p.get("message").textContent, "");
   assert.deepEqual(p.counts(), demoModes.eligible, "initial filter via " + via);
   assert.equal(p.get("operators").tBodies[0].children[0].children[4].textContent, "LTE（7）");
@@ -1270,6 +1285,8 @@ assert.equal(task.saveCount("cells"), 2);
 ui("date-from").value = "2027-01-01";
 ui("date-from").events.change();
 checkGuidance(ui, true);
+assert.match(ui("period-text").textContent, /^記録日数 0日　/);
+assert.equal(ui("method").hidden, true);
 assert.equal(task.saveCount("cells"), 0);
 assert.match(ui("decision").textContent, /期間・時間帯/);
 ui("date-to").value = "2026-01-01";
@@ -1278,6 +1295,7 @@ assert.ok(ui("comparison-exports").disabled && ui("bands-exports").disabled && u
 assert.equal(ui("operators-exports").disabled, false);
 ui("reset-conditions").click();
 assert.deepEqual(task.counts(), modes.eligible);
+assert.equal(ui("method").hidden, false);
 assert.equal(ui("band-code").value, "");
 assert.equal(ui("date-from").value, "");
 assert.equal(ui("raw-code").value, "");
@@ -1333,6 +1351,7 @@ await multi.pick([asFile(another)]);
 checkGuidance(multi.get, true);
 assert.equal(multi.get("viewer").hidden, true);
 assert.equal(multi.get("site-choice").hidden, false);
+assert.ok(multi.get("site-select").children.some(option => option.textContent.includes("架空データ")));
 multi.get("site-select").value = "site:another-site";
 multi.get("site-select").onchange();
 multi.get("reset-conditions").click();
@@ -1494,10 +1513,12 @@ assert.deepEqual(tableRows(periods,"time-results").find(r=>r[0]==="00時台" && 
   ["0 / 1","—","—","—"]);
 choose(periods,"time-unit","day");
 assert.deepEqual(timeRows().map(r=>r[0]),["2026-01-15","2026-01-16","2026-01-17"]);
+assert.match(periods.get("period-text").textContent, /^記録日数 3日　/);
 periods.get("time-from").value = "23:00";
 periods.get("time-to").value = "01:00";
 periods.get("time-to").events.change();
 assert.deepEqual(timeRows().map(r=>r[0]),["2026-01-16","2026-01-17"]);
+assert.match(periods.get("period-text").textContent, /^記録日数 2日　/);
 assert.deepEqual(tableRows(periods,"frequency-results")[0].slice(1),["2回","0回"]);
 periods.get("reset-conditions").click();
 assert.equal(timeRows().length,3);
@@ -1541,6 +1562,7 @@ assert.equal(settings.get("mask-select").value,"");
 assert.deepEqual(settings.counts(),[3,3,0,4,4,0]);
 const undated = openViewer();
 await undated.pick([asFile(original.atctl)]);
+assert.match(undated.get("period-text").textContent, /^記録日数 不明　/);
 expand(undated,"time-details");
 assert.match(undated.get("time-note").textContent,/測定時刻が不明な 1回/);
 assert.equal(undated.get("time-results").textContent,"");

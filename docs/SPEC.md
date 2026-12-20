@@ -39,7 +39,7 @@ another product contract:
 | Installation, update, and removal procedure | [INSTALL.md](INSTALL.md) |
 | Operator safety guidance | [SAFETY.md](SAFETY.md) |
 | Preset and Sequence operation and authoring guidance, user-facing inventory/schema projections, and examples | [PRESETS.md](PRESETS.md) |
-| Comparing LTE signals by carrier with SORACOM Onyx, including the sample data and measurement files | [LTE comparison example](../examples/compare-lte-signals-by-carrier/README.md) |
+| Recording LTE signals with SORACOM Onyx and comparing carriers at an installation site | [LTE comparison example](../examples/compare-lte-signals-by-carrier/README.md) |
 | Symptom diagnosis, recovery, and diagnostic-artifact handling | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | Development and verification procedure | [DEVELOPMENT.md](DEVELOPMENT.md) |
 | Packaging and release procedure | [PACKAGING.md](PACKAGING.md) |
@@ -4933,8 +4933,10 @@ the event log. The viewer must use record contents and times, accept earlier
 names and report the same five outcomes for the selected records. It must
 not infer a schedule position or a communication type from a filename.
 
-The local comparison page helps users choose a carrier for a site and time
-of use. Present import, conditions, comparison, trends, detailed comparisons,
+The local comparison page helps users choose carriers to try at a site
+during the intended hours of use. Describe the comparison in terms of
+signal strength, quality and variation over time. Present import,
+conditions, comparison, trends, detailed comparisons,
 then operator and cell records. Keep the primary results visible before
 technical details. Follow the [ONS guidance on information priority](https://service-manual.ons.gov.uk/data-visualisation/guidance/dashboards).
 
@@ -4954,16 +4956,11 @@ Group the initial instructions by the reader's goal.
   list explanation. Scans alone are enough to compare signals. Explain that
   a list can narrow the comparison to carriers available or registered at
   the time of the query.
-- **Try a sample or take measurements.** Place the separate section
-  **測定記録がない場合** below the drop area.
-  Give **モデムなしで試す** and **自分で測定する** equal heading levels.
-  Under the first, explain in one visible sentence how to open `sample-data`.
-  Under the second, link **Onyxで測定する手順（新しいタブで開きます）** to
-  the adjacent `README-ja.md`. Keep the filename out of the link text.
-  Both paths must be readable without expanding a control. Keep more space
-  between groups than between each heading and its content, including on
-  narrow screens. Explain the sample's initial Alpha filter and how to
-  compare all three fictional carriers in both example READMEs.
+- **Record signals at the site.** Below the drop area, put the single link
+  **Onyxで測定する手順（新しいタブで開きます）** under **測定記録がない場合**.
+  Point it to the adjacent `README-ja.md`. Keep the filename out of the link
+  text. Make the link visible without expanding a control, including on
+  narrow screens.
 
 Follow the Digital Agency's guidance on [spacing](https://design.digital.go.jp/dads/foundations/spacing/)
 and [headings](https://design.digital.go.jp/dads/components/heading/usage/),
@@ -4976,7 +4973,7 @@ Show these initial instructions according to the records currently open.
 | Initial import fails with no readable records | Visible | Reason and how to retry |
 | Scans alone | Hidden | All measured networks and how to add an operator list |
 | Operator list alone | Hidden | List contents and how to add scans |
-| Both kinds of record, including the sample | Hidden | Record counts, actions, filters and comparison |
+| Both kinds of record | Hidden | Record counts, actions, filters and comparison |
 | Partial import or failed addition to existing records | Hidden | Recovery guidance and the records that loaded successfully |
 | Filters match no data | Hidden | How to adjust the comparison conditions |
 
@@ -5020,8 +5017,13 @@ language must present the same path from setup to comparison. Give the Mac
 and modem prerequisites, recording folder and working directory once before
 the choice between a single scan and a series. Either choice must work
 directly after setup. Follow both with the optional SIM operator query and
-one shared procedure to open the saved folder, replace samples, check record
-counts and compare results. See [GitHub on prerequisites and optional steps](https://docs.github.com/en/contributing/style-guide-and-content-model/style-guide#procedural-steps)
+one shared procedure to open the saved folder and check record counts.
+Give readers with recordings a direct path to the viewer. Explain how to
+compare candidates for their hours of use, then how to save the results.
+Make clear that the choice still needs a data delivery check with the
+intended device, antenna and SIM at the site. Keep setup specific to
+optional traffic in the section on that traffic, after troubleshooting.
+See [GitHub on prerequisites and optional steps](https://docs.github.com/en/contributing/style-guide-and-content-model/style-guide#procedural-steps)
 and [Google on multiple procedures](https://developers.google.com/style/procedures).
 
 Expose **ファイルを選択…** for one or more JSON files and **フォルダーを選択…**
@@ -5065,7 +5067,17 @@ P10, minimum and maximum RSRP and median RSRQ together. Compute P10 by
 linear interpolation at zero-based position `(n - 1) / 10` in the ascending
 per-scan RSRP representatives ([NIST, R7](https://www.itl.nist.gov/div898/handbook/prc/section2/prc262.htm)).
 Show a dash for no observations. Show units, observation
-coverage and the actual time span. Do not promote a winner or assign scores.
+coverage and the actual time span. Report **記録日数** as the number of
+distinct recorded scan finish dates in the selection. Show zero for no
+scans and unknown when no selected scan has a date.
+Above the table, explain the observation count and that higher RSRP and
+RSRQ values are better (for example, −80 dBm is stronger than −90 dBm).
+Explain typical, weak and minimum strength, including where P10 falls
+when readings are ordered from weakest to strongest. State that rows are
+ordered by median RSRP and that strength and quality alone cannot establish
+connectivity or throughput. Keep this information visible without expanding
+details.
+Do not promote a winner or assign scores.
 Keep the weakest observation time, RSRQ range and barred-only counts in
 details. The quality range covers every tied strongest cell. The charts
 and medians use one representative per scan. One observation cannot
@@ -5150,8 +5162,12 @@ See [Google Cloud Monitoring](https://docs.cloud.google.com/monitoring/charts/wo
 [W3C chart descriptions](https://www.w3.org/WAI/tutorials/images/complex/)
 and [keyboard access](https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html).
 
-The fictional sample must demonstrate a change of leader and a recovery
-in the same run. Verify both layouts against the same saved records,
+Keep the five fictional scans and operator list in `sample-data` for
+offline verification. [Label the fictional data](https://uksa.statisticsauthority.gov.uk/publications/ethical-considerations-relating-to-the-creation-and-use-of-synthetic-data/pages/4/)
+in the existing site name. Use the same import and display logic for
+all sites. Keep fixture instructions in the development guide.
+The scans must demonstrate a change of leader and a recovery in the
+same run. Verify both layouts against the same saved records,
 including identical trajectories, shared segments, isolated ties, irregular
 times, gaps, navigation and unchanged exports under graph-only selections.
 Check label identities, counts, bounds, separation and connector endpoints

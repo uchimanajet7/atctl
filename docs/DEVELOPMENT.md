@@ -156,11 +156,12 @@ Verify the method, interval, result counts, recorded file locations and
 follow-up command arguments, including paths containing spaces.
 
 The viewer check covers the operator list hint inside the import group
-and the separate sample and recording instructions before import, after
-errors and when adding or removing records. It checks the declared palette
-and contrast of text, controls and chart marks. It also checks that both
-READMEs explain the sample filters, show setup before both recording choices,
-lead to shared import instructions and match the scripts.
+and the separate link to the recording guide before import, after errors
+and when adding or removing records. It checks the site label, recorded
+day count and visible guidance on interpreting the comparison table.
+It checks the declared palette and contrast of text, controls and chart
+marks. Both example READMEs must lead from shared setup through either
+recording choice to the same import, comparison and export steps.
 It exercises the HTML's own JavaScript
 with a simulated DOM, including handle-based drops, batched entry readers
 and the two file inputs. To compare both selectors and a simulated folder
@@ -186,20 +187,33 @@ excluded-only pages and exports spanning pages. All comparisons run in
 memory. These checks cannot verify browser permissions, layout or a
 directory transfer from Finder.
 
+Use [sample-data](../examples/compare-lte-signals-by-carrier/sample-data/)
+for offline checks. The five scans and one operator list are fictional.
+Alpha is available, Beta is forbidden despite its higher median signal
+strength and Gamma is absent from the list. Each network has observations
+in all five scans. Check the following counts when switching filters.
+
+| 比較対象 | Networks in the table | Source rows |
+| --- | --- | ---: |
+| 照会時に利用可能または登録中 | Alpha | 10 |
+| 事業者一覧に掲載されたすべて（禁止・不明を含む） | Alpha, Beta | 15 |
+| 測定で見つかったすべて | Alpha, Beta, Gamma | 20 |
+
 For a visual check, open the HTML directly in Chrome on macOS (`file://`).
 
 1. In the drop area, check that the optional SIM list explanation belongs
-   with the two pickers. Below it, check that **測定記録がない場合** has two
-   equally prominent choices. Read the sample instruction without a click. Use Tab
-   and Return to follow **Onyxで測定する手順（新しいタブで開きます）**. Check
+   with the two pickers. Below it, check that **測定記録がない場合** leads
+   directly to the recording guide. Use Tab and Return to follow
+   **Onyxで測定する手順（新しいタブで開きます）**. Check
    that the adjacent `README-ja.md` opens in a new tab. Back in the viewer,
    drag `sample-data` from Finder, cancel once, then drop it. Check that
-   the initial hints and the entire help section disappear. Compare all three filters with
-   the example README. Use **記録を管理** and **すべて外す** to restore both
+   the initial hints and the entire help section disappear. Confirm the
+   site name identifies the fictional data and the summary reads **記録日数 1日**.
+   Compare all three filters with the table above. Use **記録を管理** and **すべて外す** to restore both
    groups. Repeat with **フォルダーを選択…** and **ファイルを選択…**.
    Check focus returns to the last picker after removing the last record.
    - Open only measurements, only the operator list, then both. Check
-     that neither introductory item appears, even with no matching results.
+     that the initial instructions stay hidden, even with no matching results.
    - Try an unreadable record first and again with records loaded. The
      recovery message must identify how to retry. Keep the instructions
      visible only when no records are loaded. Verify that cancelling or
@@ -223,7 +237,10 @@ For a visual check, open the HTML directly in Chrome on macOS (`file://`).
      With two networks selected, open their detailed comparison. With five
      or more observed networks, start with individual charts, then choose
      networks to overlay. Check that clearing all boxes offers a way back.
-3. Compare P10 with the median and minimum. Check two named networks
+3. Above the table, check that readers can see how to interpret observations,
+   median, P10 and minimum, the sort order and the limits on inferring
+   connectivity or speed without expanding the details. Compare P10 with
+   the median and minimum. Check two named networks
    across common scans, including the margins and joint outcomes. Select
    a downlink frequency and compare the groups with and without it.
    Switch between local hours and dates. With different scan ranges,
@@ -241,20 +258,19 @@ For a visual check, open the HTML directly in Chrome on macOS (`file://`).
 Give a few new users the goals below without pointing out controls or
 commands. Observe which steps they complete independently, where they pause
 or need help, and whether their conclusions match the data. Ask what felt
-unclear. Use the sample for the offline tasks. The recording tasks require
+unclear. Use saved scans for the offline tasks. The recording tasks require
 an operator with an Onyx and SIM. Test the two recording choices in separate
 fresh terminals so neither inherits a working directory or variable.
 
 | Goal | What to check |
 | --- | --- |
 | Open saved scans | They can open their records without following setup instructions and know when the optional operator list helps. |
-| Try the example without a modem | They can explain why the initial view shows only Alpha, compare all three fictional networks and find the scan where Beta loses the lead. |
 | Start recording | They can find the instructions on the empty page or go straight to the setup section of the example README. |
 | Check current signal conditions | They can record one scan, locate the saved file and display it. |
 | Compare changes over time | They can start a series directly from setup and open the results without taking a separate single scan. |
 | Narrow the choice using the SIM | They can load the operator list with the scans and identify the query used for filtering. |
-| Choose a candidate for a site and time | They can justify the choice, explain a drop in strength and find the source rows they would save. In the sample, Beta is stronger but forbidden and Gamma is absent from the list. |
-| Switch recordings | They can clear the sample, load another folder and check the record counts without deleting files. |
+| Choose a candidate for a site and time | They can justify the choice, explain a drop in strength and find the source rows they would save. |
+| Switch recordings | They can remove records, load another folder and check the record counts without deleting files. |
 
 Automated checks do not establish that readers understand the report.
 See [GOV.UK on moderated usability testing](https://www.gov.uk/service-manual/user-research/using-moderated-usability-testing).
