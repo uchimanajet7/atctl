@@ -4,6 +4,51 @@ Notable changes to `atctl` are documented here for users and source builders.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/).
 
+## 0.5.0 - 2026-12-21
+
+### Added
+
+- `atctl devices` (including `--all-usb`) and `atctl inspect` now show the
+  [USB port path](https://github.com/uchimanajet7/atctl/blob/v0.5.0/docs/TROUBLESHOOTING.md#list-devices-through-libusb)
+  as `port-path` when available. Use it with the bus number to find the same
+  connection after a USB address change. Different modems can use that port.
+- Overlay signal strength (RSRP) or quality (RSRQ) for selected networks
+  in the [LTE comparison viewer](https://github.com/uchimanajet7/atctl/blob/v0.5.0/examples/compare-lte-signals-by-carrier/README.md#compare-carriers-using-your-measurements)
+  included in the source tree.
+  Labels and overlap notices identify networks even when their lines coincide.
+- Pin a scan to compare readings across networks and open the underlying
+  cells. For scans from one run with known start times, switch between
+  scan finish time and elapsed time.
+- Compare weaker readings using the 10th percentile (P10) of RSRP alongside
+  the median and minimum. Break down reception by local hour or date.
+- For two networks observed in the same scans, compare the median margin
+  in dB when each network led in strength or quality. See how often the
+  stronger signal also had better quality.
+- Filter recordings by LTE band mask to compare scans covering the same
+  bands. Compare a network's signal strength between scans that detected
+  a selected downlink frequency and those that did not.
+
+### Changed
+
+- The LTE viewer opens with overlaid trends for two to four observed
+  networks and individual charts for five or more. You can overlay any
+  number of networks without changing the comparison filters or exports.
+- The Onyx example now directs users to record signals at the installation
+  site and identifies fictional recordings in the site name.
+- Scan progress and network labels now use LTE. Recordings, source rows
+  and the exported `rat` field retain the modem's original `4G` value.
+
+### Fixed
+
+- If the Onyx returns with a new USB address after a
+  [restart](https://github.com/uchimanajet7/atctl/blob/v0.5.0/examples/compare-lte-signals-by-carrier/README.md#if-a-scan-returns-no-measurements),
+  the example's `restart-modem` script can now update the address saved in
+  the recording folder. It requires a single match on the same bus and
+  port path, your confirmation that it is the same Onyx and a final USB
+  check. With one matching device, `record-operator-list` and
+  `record-lte-signals` can then use the same folder without `--bus` or
+  `--address`.
+
 ## 0.4.0 - 2026-12-16
 
 ### Added
