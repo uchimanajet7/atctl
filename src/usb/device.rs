@@ -26,6 +26,7 @@ impl UsbDeviceFilter {
 pub struct UsbDeviceInfo {
     pub bus: u8,
     pub address: u8,
+    pub port_path: Option<String>,
     pub vendor_id: u16,
     pub product_id: u16,
     pub class_code: u8,
@@ -37,6 +38,20 @@ pub struct UsbDeviceInfo {
     pub serial_number: Option<String>,
 }
 
+fn port_path(ports: rusb::Result<Vec<u8>>) -> Option<String> {
+    let ports = ports.ok()?;
+    if ports.is_empty() || ports.contains(&0) {
+        return None;
+    }
+    Some(
+        ports
+            .iter()
+            .map(u8::to_string)
+            .collect::<Vec<_>>()
+            .join("."),
+    )
+}
+
 pub fn read_device_info(device: &rusb::Device<rusb::GlobalContext>) -> Result<UsbDeviceInfo> {
     let descriptor = device.device_descriptor()?;
     let (manufacturer, product, serial_number) = read_string_descriptors(device, &descriptor);
@@ -44,6 +59,7 @@ pub fn read_device_info(device: &rusb::Device<rusb::GlobalContext>) -> Result<Us
     Ok(UsbDeviceInfo {
         bus: device.bus_number(),
         address: device.address(),
+        port_path: port_path(device.port_numbers()),
         vendor_id: descriptor.vendor_id(),
         product_id: descriptor.product_id(),
         class_code: descriptor.class_code(),
@@ -69,4 +85,18 @@ fn read_string_descriptors(
     let serial_number = handle.read_serial_number_string_ascii(descriptor).ok();
 
     (manufacturer, product, serial_number)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn port_path_preserves_root_to_device_order_and_omits_unknown_ports() {
+        assert_eq!(port_path(Ok(vec![3])).as_deref(), Some("3"));
+        assert_eq!(port_path(Ok(vec![2, 11, 3])).as_deref(), Some("2.11.3"));
+        assert_eq!(port_path(Ok(vec![])), None);
+        assert_eq!(port_path(Ok(vec![1, 0])), None);
+        assert_eq!(port_path(Err(rusb::Error::NotSupported)), None);
+    }
 }

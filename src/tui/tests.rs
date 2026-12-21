@@ -7637,6 +7637,7 @@ fn test_usb_device(bus: u8, address: u8, product: &str) -> UsbDeviceInfo {
     UsbDeviceInfo {
         bus,
         address,
+        port_path: Some("2.3".to_owned()),
         vendor_id: 0x2c7c,
         product_id: 0x0125,
         class_code: 0xef,
@@ -7653,6 +7654,7 @@ fn test_diagnostic_usb_device(bus: u8, address: u8, product: &str) -> UsbDeviceI
     UsbDeviceInfo {
         bus,
         address,
+        port_path: None,
         vendor_id: 0x0bda,
         product_id: 0x0411,
         class_code: 0x09,
@@ -7669,6 +7671,7 @@ fn test_class_zero_diagnostic_usb_device(bus: u8, address: u8, product: &str) ->
     UsbDeviceInfo {
         bus,
         address,
+        port_path: None,
         vendor_id: 0x1234,
         product_id: 0x5678,
         class_code: 0x00,

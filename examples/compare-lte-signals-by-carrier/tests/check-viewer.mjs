@@ -175,6 +175,10 @@ for (const source of ["README.md", "README-ja.md"]) {
   }
   assert.match(operators, /^4\..*(?:任意|optional)/, source);
   assert.match(operators, /^\.\/record-operator-list --output-dir "\$records"$/m, source);
+  assert.match(view, /^\.\/restart-modem --output-dir "\$records"$/m, source);
+  assert.match(view, /再起動しますか？ \[y\/N\][\s\S]+USB番号\s+1:4 → 1:3[\s\S]+USB接続経路\s+2\.11\.3[\s\S]+再起動前と同じOnyxですか？ \[y\/N\][\s\S]+新しいUSB番号（1:3）を保存しました。/, source);
+  assert.ok(prepare.includes("restart-modem") && view.includes("port-path"), source);
+  assert.match(view, source === "README-ja.md" ? /\]\(#リポジトリのatctlを使う\)/ : /\]\(#use-atctl-from-this-checkout\)/);
   const opening = view.split(/^## /m)[0];
   for (const label of ["compare-lte-signals.html", "記録を管理", "すべて外す", "測定記録", "事業者一覧", selectors[1]]) {
     assert.ok(opening.includes(label), source + " missing import instruction " + label);

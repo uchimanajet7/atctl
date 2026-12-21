@@ -150,8 +150,19 @@ Check recording directory errors before device selection. With `atctl`
 absent from `PATH`, all three scripts must stop before creating output and
 point to **Macとモデムを準備する** in the adjacent `README-ja.md` without
 requiring the viewer. Distinguish restart cancellation from unconfirmed
-acceptance, including an unexpected line before `OK`. Compare confirmed
-communication failures with incomplete or contradictory replies.
+acceptance, including an unexpected line before `OK`.
+
+Use isolated USB locks for the simulated restart. Check the optional
+`port-path` in discovery and inspection (REQ-CLI-DEV-007), old recording
+folders, unchanged addresses and the second confirmation after a change.
+Verify no AT command goes to a rediscovered candidate during the restart.
+Exercise refusal, missing or inconsistent paths, conflicting candidates,
+endpoint changes, a busy device and a change during confirmation. Check
+the saved target and the next operator list, single scan and series in the same folder
+without USB arguments. Pass the resulting records to the viewer.
+
+Compare confirmed communication failures with incomplete or contradictory
+replies.
 Verify the method, interval, result counts, recorded file locations and
 follow-up command arguments, including paths containing spaces.
 

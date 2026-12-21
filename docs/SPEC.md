@@ -875,10 +875,23 @@ identified interface and endpoint condition in REQ-USB-016. Expanding default
 filtering to evaluate Interface Descriptor class codes is allowed only as a
 descriptor-based improvement, not as a product-name or known-device allow-list.
 
+REQ-CLI-DEV-007: `atctl devices` (including `--all-usb`) and `atctl inspect`
+MUST preserve the device header and report an indented `port-path=` line
+when [rusb](https://docs.rs/rusb/latest/rusb/struct.Device.html#method.port_numbers)
+provides a nonempty path of nonzero port numbers. Use decimal numbers in
+root-to-device order separated by dots. Omit the line if unavailable and
+keep the device visible under the usual filters. The bus and path describe
+the [USB connection](https://libusb.sourceforge.io/api-1.0/group__libusb__dev.html).
+Another unit can use that same connection. Keep the existing device
+selectors and serial masking. Discovery must not claim an AT interface or
+send a command.
+
 Example:
 
 ```text
 EG25-G 0x2c7c:0x0125 bus=1 address=5
+  class=ef/02/01 configurations=1
+  port-path=2.3
   manufacturer=Quectel
   product=EG25-G
 ```
@@ -4875,8 +4888,32 @@ from waiting for a response or deadline. For a restart, identify the device,
 interruption and command before the default-no `[y/N]` prompt. Report an
 unsent cancellation separately from stopping after a request. Report USB
 disconnect and rediscovery waits and confirmations separately. Completion
-requires acceptance and USB checks. Identify the candidate and report LTE
-readiness as unchecked. A single scan is optional before a series.
+requires acceptance, USB checks and any required confirmation of the
+rediscovered device. Report LTE readiness as unchecked. A single scan is
+optional before a series.
+
+The three scripts share the last confirmed target in the recording folder.
+Keep the bus, address, interface and both endpoints in `.onyx-target`, with
+the USB port path as an optional sixth field. Accept existing five-field
+records. Compare a recorded path during automatic selection and check the
+selected path again on each USB recheck. Multiple targets and changes
+outside a confirmed restart still require explicit `--bus` and `--address`.
+Do not put the path in measurements or use an IMEI or unmasked serial.
+
+After an accepted restart and observed disconnect, exclude pre-existing
+devices. Require a single returning Quectel EG25-G on the original bus
+with matching VID/PID, interface and endpoints. A changed address requires
+the same available port path (REQ-CLI-DEV-007) before and after restart.
+An unchanged address needs no second prompt, but reject a conflicting
+path. Do not send AT commands to rediscovered candidates. For a changed
+address, show the old and new numbers and path and ask the operator
+`再起動前と同じOnyxですか？ [y/N]`. Only an explicit yes followed by a
+successful USB recheck under the new device lock permits atomic replacement
+of the saved target. Keep the original target on refusal, interruption,
+ambiguous or missing evidence, failed checks or unknown request acceptance.
+Distinguish this stop from cancellation before submission. Do not repeat
+the restart. With one matching device, the next operator list, single scan
+or series in the same folder must work without repeating USB arguments.
 
 Show elapsed time for ongoing work and remaining time for scheduled waits
 in an interactive terminal. Keep results and errors available after redraw.

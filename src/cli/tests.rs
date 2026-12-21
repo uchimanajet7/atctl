@@ -315,6 +315,37 @@ fn help_describes_primary_product_options() {
 }
 
 #[test]
+fn devices_and_inspect_keep_the_address_separate_from_the_optional_port_path() {
+    let mut device = UsbDeviceInfo {
+        bus: 1,
+        address: 4,
+        port_path: Some("2.3".to_owned()),
+        vendor_id: 0x2c7c,
+        product_id: 0x0125,
+        class_code: 0xef,
+        sub_class_code: 2,
+        protocol_code: 1,
+        num_configurations: 1,
+        manufacturer: Some("Quectel".to_owned()),
+        product: Some("EG25-G".to_owned()),
+        serial_number: Some("private".to_owned()),
+    };
+    let original = "EG25-G 0x2c7c:0x0125 bus=1 address=4\n  class=ef/02/01 configurations=1";
+    assert_eq!(
+        device_header(&device),
+        format!("{original}\n  port-path=2.3")
+    );
+    device.address = 3;
+    let returned = original.replace("address=4", "address=3");
+    assert_eq!(
+        device_header(&device),
+        format!("{returned}\n  port-path=2.3")
+    );
+    device.port_path = None;
+    assert_eq!(device_header(&device), returned);
+}
+
+#[test]
 fn parses_devices_filter_options() {
     let cli = Cli::try_parse_from([
         "atctl",

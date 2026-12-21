@@ -72,6 +72,13 @@ atctl devices --all-usb
 Use `--all-usb` for troubleshooting physical USB visibility and descriptor
 noise, not as the normal first-time target selection workflow.
 
+If a modem returns with a new `address` after a restart, compare the bus and
+`port-path` in `atctl devices` and `atctl inspect`. For example, `port-path=2.3`
+means port 2 from the USB root, then port 3 on the hub. The line is absent
+if the path is unavailable. Another device can occupy the same port.
+Confirm the physical modem before using the current `--bus` and `--address`.
+See [libusb device enumeration](https://libusb.sourceforge.io/api-1.0/group__libusb__dev.html).
+
 If an expected modem does not appear in the default output:
 
 1. Run `atctl devices --all-usb` and find the candidate by current USB

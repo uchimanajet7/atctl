@@ -2529,6 +2529,26 @@ impl UsbOptions {
     }
 }
 
+fn device_header(device: &UsbDeviceInfo) -> String {
+    let mut header = format!(
+        "{} {}:{} bus={} address={}\n  class={:02x}/{:02x}/{:02x} configurations={}",
+        device_label(device),
+        hex_u16(device.vendor_id),
+        hex_u16(device.product_id),
+        device.bus,
+        device.address,
+        device.class_code,
+        device.sub_class_code,
+        device.protocol_code,
+        device.num_configurations
+    );
+    if let Some(path) = &device.port_path {
+        header.push_str("\n  port-path=");
+        header.push_str(path);
+    }
+    header
+}
+
 fn print_devices(devices: &[UsbDeviceInfo], mode: UsbDeviceListMode) {
     if devices.is_empty() {
         match mode {
@@ -2544,21 +2564,7 @@ fn print_devices(devices: &[UsbDeviceInfo], mode: UsbDeviceListMode) {
     }
 
     for device in devices {
-        println!(
-            "{} {}:{} bus={} address={}",
-            device_label(device),
-            hex_u16(device.vendor_id),
-            hex_u16(device.product_id),
-            device.bus,
-            device.address
-        );
-        println!(
-            "  class={:02x}/{:02x}/{:02x} configurations={}",
-            device.class_code,
-            device.sub_class_code,
-            device.protocol_code,
-            device.num_configurations
-        );
+        println!("{}", device_header(device));
         print_optional("manufacturer", device.manufacturer.as_deref());
         print_optional("product", device.product.as_deref());
         print_optional_masked("serial", device.serial_number.as_deref());
@@ -2589,22 +2595,7 @@ fn print_inspections(
     }
 
     for inspection in inspections {
-        let device = &inspection.device;
-        println!(
-            "Device: {} {}:{} bus={} address={}",
-            device_label(device),
-            hex_u16(device.vendor_id),
-            hex_u16(device.product_id),
-            device.bus,
-            device.address
-        );
-        println!(
-            "  class={:02x}/{:02x}/{:02x} configurations={}",
-            device.class_code,
-            device.sub_class_code,
-            device.protocol_code,
-            device.num_configurations
-        );
+        println!("Device: {}", device_header(&inspection.device));
 
         for config in &inspection.configurations {
             println!(

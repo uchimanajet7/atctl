@@ -65,7 +65,9 @@ atctl devices
 ```
 
 Look for manufacturer Quectel and product `EG25-G`. The scripts select a
-single match automatically. If several match or USB numbers change, append
+single match automatically and reuse the address confirmed in `restart-modem`
+for the same recording folder. If several devices match or an unconfirmed
+address or path change stops the script, verify the device and append
 `--bus NUMBER --address NUMBER` to each script invocation using the numbers
 on the target's row. If the modem is missing, check the connection and macOS
 permissions, then rerun `atctl devices`. Use `atctl devices --all-usb` to
@@ -342,7 +344,7 @@ the AT commands shown in the output. You do not need to type them.
 |---|---|
 | `[準備中]`, `[情報]` | Preparation, selected target, schedule or next action |
 | `[実行中]`, `[待機中]` | No input needed. Check elapsed time for an operation or time remaining until the next slot |
-| `[入力待ち]` | Answer the restart prompt |
+| `[入力待ち]` | Confirm the restart or, if the USB address changed, whether the same Onyx returned |
 | `[確認済み]`, `[成功]` | A verified condition or a successful operation |
 | `[完了]` | The task finished. Check the result, saved path and any unchecked conditions |
 | `[欠測]`, `[未実行]` | A scan returned no LTE cell values, or the operation did not start |
@@ -379,7 +381,7 @@ number and groups the commands used to recheck conditions.
 | Scan | `AT+QOPS` | Network, cell and RSSI counts |
 | Check the SIM | `AT+CPIN?`, `AT+QCCID` | Readiness and ID response. The number stays hidden |
 | List operators | `AT+COPS=?` | Rows by network technology and saved path |
-| Restart | `AT+CFUN=1,1` | Confirmation, acceptance, USB disconnect and rediscovery. Check LTE readiness separately |
+| Restart | `AT+CFUN=1,1` | Confirmation, acceptance, USB disconnect and rediscovery. Confirm the device if the address changes. Check LTE readiness separately |
 
 Use `--help` for usage and output guidance. The default `--progress auto`
 updates elapsed time on the same line during scans, operator queries and
@@ -424,6 +426,9 @@ and `atctl/logs/` for the idle state, settings and errors.
 
 The script never restarts the modem automatically.
 To restart manually, stop recording first. A restart interrupts connectivity.
+To carry over a changed USB address, the script needs `port-path` in
+`atctl devices` before and after the restart. If your installed atctl lacks
+port path support, see [Use atctl from this checkout](#use-atctl-from-this-checkout).
 
 ```zsh
 ./restart-modem --output-dir "$records"
@@ -433,25 +438,46 @@ Check the target. At `再起動しますか？ [y/N]`, enter `y` or `yes` and pr
 Return to restart once. To cancel, press Return with no input or enter
 `n` or `no` and press Return. Answers are case-insensitive. Other input
 repeats the prompt. Control+C also cancels at the prompt. Cancellation
-leaves the restart request unsent. After approval, look for these events.
+leaves the restart request unsent.
+
+**Only if the USB address changes**, a second prompt asks whether the Onyx
+rediscovered on the same bus and USB connection (`port-path`) is the same
+unit. Another device can use that port. Enter `y` or `yes` only if you can
+confirm the Onyx has not been swapped. In this example the address changed
+from `1:4` to `1:3` and the operator confirmed the device.
 
 ```text
 19:18:50  [確認済み]  再起動要求の受付
 19:18:50  [待機中]    USB切断
 19:18:58  [確認済み]  USB切断
 19:18:58  [待機中]    USB再検出
-19:19:11  [確認済み]  USB再検出           Onyx候補（bus=1 address=4）
-19:19:11  [完了]      再起動手順
+19:19:11  [確認済み]  USB再検出           Onyx候補（bus=1 address=3）
+          USB番号         1:4 → 1:3
+          USB接続経路     2.11.3
+          操作            機器を差し替えていない場合だけ y で新しい番号を保存します。
+19:19:11  [入力待ち]  再起動前と同じOnyxですか？ [y/N] y
+19:19:14  [確認済み]  対象機器            新しいUSB番号（1:3）を保存しました。
+19:19:14  [完了]      再起動手順
           確認済み        再起動要求の受付・USB切断・USB再検出
           未確認          LTEの復帰
           記録先          /path/to/records/collection-events.log
 ```
 
-Completion covers the accepted request and USB checks. LTE readiness is
-still unconfirmed. Verify the device and wait for LTE idle mode before
-starting a single scan or a series. The suggested single scan is optional.
-If interrupted after submission or acceptance is unknown, check USB and
-the logs before considering another request.
+The restart script sends no AT commands to the returning candidate. After
+confirmation it rechecks USB before saving the address. If the address is
+unchanged, there is no second prompt. Check that the same Onyx is connected.
+**After completion**,
+wait for LTE idle mode and use the same `--output-dir "$records"` for an
+operator list, a single scan or a series. With one matching device you can
+omit the USB arguments. The suggested single scan is optional.
+
+At the second prompt, pressing Return alone or entering `n` or `no` leaves
+the accepted restart in effect and the new address unsaved. The script
+also stops if it cannot match a changed address to the previous port path
+or identify a single candidate. If interrupted after submission or acceptance
+is unknown, do not resubmit the request. Check the logs and `atctl devices`.
+Once you identify the device, you can specify `--bus NUMBER --address NUMBER`
+when listing operators or scanning.
 
 ## Optional traffic during a series
 
@@ -465,16 +491,8 @@ Traffic uses the Onyx SIM and can incur charges.
 The Sequence activates PDP context 1 if needed.
 
 Optional traffic requires an atctl build that can receive complete replies
-across multiple reads. If the installed release lacks that support, set up
-the [build tools](../../docs/DEVELOPMENT.md#required-tools-and-libraries)
-and run these commands from the directory you entered in
-[step 2](#2-set-the-recording-folder-and-working-directory).
-Check that `command -v atctl` points to `target/debug/atctl` in this checkout.
-
-```zsh
-(cd ../.. && cargo build --locked) && export PATH="$PWD/../../target/debug:$PATH"
-command -v atctl
-```
+across multiple reads. If the installed release lacks that support,
+see [Use atctl from this checkout](#use-atctl-from-this-checkout).
 
 | Option | Action |
 |---|---|
@@ -594,11 +612,24 @@ comparison table, charts and source rows.
 | `--stop-after-empty COUNT` | Stop a series after this many consecutive `OK`-only replies. Defaults to 1 |
 | `--progress plain` | Turn off per-second progress updates in all three scripts. Defaults to `auto` |
 | `NO_COLOR=1` | Prefix a command with this variable to disable terminal colors |
+| `--bus NUMBER --address NUMBER` | Select the device verified in `atctl devices` for any of the three scripts |
 | `--interface NUMBER --bulk-in 0xNN --bulk-out 0xNN` | Override USB interface 2 and its detected endpoints. Supply all three together |
 | `--help` | Print usage for the selected script |
 
 Use positive integer seconds and counts. Specify `--interval-seconds` and
 `--duration-seconds` together.
+
+## Use atctl from this checkout
+
+Set up the [build tools](../../docs/DEVELOPMENT.md#required-tools-and-libraries)
+and run these commands from the directory you entered in
+[step 2](#2-set-the-recording-folder-and-working-directory).
+Check that `command -v atctl` points to `target/debug/atctl` in this checkout.
+
+```zsh
+(cd ../.. && cargo build --locked) && export PATH="$PWD/../../target/debug:$PATH"
+command -v atctl
+```
 
 ## References
 

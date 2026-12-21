@@ -5,8 +5,53 @@ tool_dir=${0:A:h}
 schedule_help=''
 source "$tool_dir/lib/collection.zsh" || exit 1
 
+confirm() {
+  local answer
+  while true; do
+    event 入力待ち "$1 [y/N]" '' prompt || return 1
+    if ! IFS= read -r answer; then print -u2; return 1; fi
+    case ${answer:l} in
+      y|yes) return 0 ;;
+      n|no|'') return 1 ;;
+      *) event 注意 確認入力 'y または n を入力してください。Returnだけなら n です。' || return 1 ;;
+    esac
+  done
+}
+
+# Restrict the new candidates to the original connection. A port identifies
+# a socket, so only the operator can confirm that the unit was not replaced.
+returning_devices() {
+  local key
+  integer other_path=0
+  returned=()
+  for key in "${(@)usb_devices:|others}"; do
+    [[ ${key%:*} == "$bus" && ${usb_ids[$key]} == "$selected_usb_id" ]] || continue
+    if [[ ${usb_paths[$key]} != "$selected_port_path" || ( $key != "$target" && -z $selected_port_path ) ]]; then
+      other_path=1
+      continue
+    fi
+    returned+=("$key")
+  done
+  if (( $#returned > 1 )); then
+    issue USB再検出 '複数の候補が接続されたため対象を特定できません。' 'atctl devices で対象を確認してください。'
+    return 1
+  elif (( ! $#returned && other_path )); then
+    issue USB再検出 '再起動前と同じUSB接続経路を確認できません。' 'atctl devices の port-path と機器の接続を確認してください。'
+    return 1
+  fi
+}
+
+confirm_new_address() {
+  detail USB番号 "$target → $bus:$address" &&
+    detail USB接続経路 "$selected_port_path" &&
+    detail 操作 '機器を差し替えていない場合だけ y で新しい番号を保存します。' || return 1
+  confirm '再起動前と同じOnyxですか？' || return 1
+  recheck_target && returning_devices && [[ ${returned[1]:-} == "$bus:$address" ]] || return 1
+  save_target
+}
+
 restart_once() {
-  local target="$bus:$address" attempt answer key restart_approved=''
+  local target="$bus:$address" attempt restart_approved=''
   local -a others returned
   integer disconnected=0 accepted=0 usb_start
   local waiting=USB切断 action=再起動要求
@@ -18,15 +63,7 @@ restart_once() {
     return 1
   fi
   detail 操作 'y で再起動、Returnだけで取消' || return 1
-  while true; do
-    event 入力待ち '再起動しますか？ [y/N]' '' prompt || return 1
-    if ! IFS= read -r answer; then print -u2; answer=''; fi
-    case ${answer:l} in
-      y|yes) break ;;
-      n|no|'') cancel_restart; return 1 ;;
-      *) event 注意 確認入力 '実行は y、取消は n または空のままReturnを押してください。' || return 1 ;;
-    esac
-  done
+  confirm '再起動しますか？' || { cancel_restart; return 1; }
   event 確認済み 再起動の承認 &&
     event 実行中 対象機器の再確認 || return 1
   recheck_target || { event 停止 再起動手順 '再起動要求は未送信です。' error; return 1; }
@@ -53,16 +90,22 @@ restart_once() {
       event 待機中 "$waiting" || return 1
     fi
     if (( disconnected )); then
-      returned=()
-      for key in "${(@)usb_devices:|others}"; do
-        [[ ${key%:*} == "$bus" && ${usb_ids[$key]} == "$selected_usb_id" ]] || continue
-        returned+=("$key")
-      done
+      returning_devices || return 1
       if (( $#returned == 1 )); then
         address=${returned[1]#*:}
+        if [[ $target != "$bus:$address" ]]; then lock_device || return 1; fi
         verify_port || return 1
         event 確認済み USB再検出 "Onyx候補（bus=$bus address=$address）" || return 1
         if (( accepted )); then
+          if [[ $target != "$bus:$address" ]]; then
+            if ! confirm_new_address; then
+              event 停止 再起動手順 '再起動要求は受付済みです。新しいUSB番号は保存していません。'
+              detail 記録先 "$output_dir/collection-events.log"
+              detail 対処 '再起動を繰り返さず、atctl devices で対象を確認してください。'
+              return 1
+            fi
+            event 確認済み 対象機器 "新しいUSB番号（$bus:$address）を保存しました。" || return 1
+          fi
           event 完了 再起動手順 &&
             detail 確認済み '再起動要求の受付・USB切断・USB再検出' || return 1
         else
@@ -75,15 +118,14 @@ restart_once() {
           detail 対処 '再送せず、USBの状態とマスク済みログを確認してください。'
           return 1
         fi
-        event 情報 次の操作 '同じ機器であることを確認し、待受に戻ってから測定してください。' || return 1
-        local -a args=("$tool_dir/record-lte-signals" --output-dir "$output_dir" --bus "$bus" --address "$address"
-          --interface "$at_interface" --bulk-in "$bulk_in" --bulk-out "$bulk_out")
+        local next='待受に戻ってから、同じ記録先で事業者一覧の取得や電波測定を開始してください。'
+        if [[ $target == "$bus:$address" ]]; then next="同じ機器であることを確認し、$next"; fi
+        event 情報 次の操作 "$next" || return 1
+        local -a args=("$tool_dir/record-lte-signals" --output-dir "$output_dir")
+        if (( $#usb_devices > 1 )); then args+=(--bus "$bus" --address "$address"); fi
         [[ $progress == plain ]] && args+=(--progress plain)
         detail '単発で確認する場合' "${(j: :)${(q)args[@]}}" || return 1
         return 0
-      elif (( $#returned > 1 )); then
-        issue USB再検出 '複数の候補が接続されたため対象を特定できません。' 'atctl devices で確認してください。'
-        return 1
       fi
     fi
     (( attempt == 46 )) || usb_poll_wait "$waiting" "$usb_start" || return 1

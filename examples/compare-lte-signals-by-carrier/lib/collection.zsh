@@ -6,14 +6,14 @@ unsetopt MULTIOS
 source "$tool_dir/lib/progress.zsh" || exit 1
 typeset -r project_root=${tool_dir:h:h}
 typeset -r preset_file="$project_root/examples/presets/quectel.toml"
-site_json='' run_id='' lte_mask='' remembered='' device_lock=''
+site_json='' run_id='' lte_mask='' remembered=''
 typeset -A commands_by_name approvals
 integer group_queries=0 scan_after_send=0
 output_dir='' interval='' duration='' communication='' communication_interval='' stop_after_empty='' bus='' address='' work='' pending=''
 at_interface='' bulk_in='' bulk_out=''
 typeset -a usb reply_lines usb_devices
-typeset -A usb_ids
-selected_usb_id=''
+typeset -A usb_ids usb_paths
+selected_usb_id='' selected_port_path=''
 actual_command='' at_result='' at_rc=0 started='' finished='' scheduled='' saved_file=''
 invoked_preset=''
 task=$program
@@ -25,7 +25,8 @@ usage() {
     signals) print -r -- 'Onyxで4G（LTE）の電波を1回、または指定した間隔で測定し、応答をJSONで記録します。' ;;
     operators) print -r -- 'SIMの状態を確認し、絞り込みに使う事業者一覧を1回取得します。通常2〜3分かかります。' ;;
     restart) print -r -- 'Onyx を手動で1回だけ再起動します。通信が切れます。確認 [y/N] で y または yes を入力すると実行し、Returnだけで取り消します。'
-      print -r -- '要求受付、USB切断、再検出を確認します。LTEの復帰は未確認です。待受に戻ってから単発・定期の測定を開始してください。' ;;
+      print -r -- '要求受付、USB切断、再検出を確認します。USB番号が変わった場合は、同じ接続経路（port-path）で同じOnyxか確認し、y で新しい番号を保存します。'
+      print -r -- 'LTEの復帰は未確認です。待受に戻ってから事業者一覧の取得や測定を開始してください。' ;;
   esac
   print -r -- "使い方: ./$program --output-dir 記録先${schedule_help} [--progress auto|plain]"
   print -r -- "例: ./$program --output-dir \"\$records\""
@@ -53,7 +54,8 @@ usage() {
   print -r -- '端末では成功は緑、注意・確認入力・欠測は黄、エラーは赤で表示します。色を消すにはコマンドの先頭に NO_COLOR=1 を付けます。'
   print -r -- '準備: macOS 12以降、atctl、プロジェクト直下の examples/presets/quectel.toml。記録先は地点ごとに分けます。'
   print -r -- '実行中は画面の自動消灯とMac本体のアイドルスリープを防ぎます。MacBookの蓋は開けておいてください。'
-  print -r -- '対象: atctl devices の一覧で Quectel EG25-G が1台なら自動選択。複数台やUSB番号の変更時は --bus 番号 --address 番号 を指定。'
+  print -r -- '対象: Quectel EG25-G が1台なら自動選択。restart-modem で確認したUSB番号は同じ記録先で引き継ぎます。'
+  print -r -- '複数台や未確認の変更時は atctl devices で対象を確認し、--bus 番号 --address 番号 を指定してください。'
   print -r -- 'ATポート: interface 2 のUSB記述子を使用。変更は --interface 番号 --bulk-in 0xNN --bulk-out 0xNN をセットで指定。'
 }
 issue() {
@@ -228,11 +230,19 @@ review_plan() {
   esac
 }
 
+valid_port_path() {
+  local port
+  [[ $1 =~ '^[1-9][0-9]{0,2}(\.[1-9][0-9]{0,2}){0,6}$' ]] || return 1
+  for port in ${(s:.:)1}; do
+    (( port <= 255 )) || return 1
+  done
+}
 list_usb_devices() {
-  local listing line key='' maker='' product='' id_pair='' pattern
+  local listing line key='' maker='' product='' id_pair='' pattern port_path=''
   pattern='^EG25-G[[:space:]]+(0x[[:xdigit:]]{4}:0x[[:xdigit:]]{4})[[:space:]]+bus=([0-9]{1,3})[[:space:]]+address=([0-9]{1,3})[[:space:]]*$'
   usb_devices=()
   usb_ids=()
+  usb_paths=()
   listing=$(atctl devices) ||
     { issue 機器の確認 'USBを列挙できません。' '接続許可とケーブルを確認してください。'; return 1; }
   # The unindented header and the following descriptors belong to one device.
@@ -244,30 +254,43 @@ list_usb_devices() {
           { issue 機器の確認 "USB番号 $key が重複しています。" "atctl devices で対象を確認してください。"; return 1; }
         usb_devices+=("$key")
         usb_ids[$key]=$id_pair
+        usb_paths[$key]=$port_path
       fi
-      key='' maker='' product=''
+      key='' maker='' product='' port_path=''
       if [[ $line =~ $pattern ]]; then
         id_pair=$match[1]
         key="$match[2]:$match[3]"
       fi
+    elif [[ -n $key && $line == '  port-path='* ]]; then
+      [[ -z $port_path ]] && valid_port_path "${line#*=}" ||
+        { issue 機器の確認 'USB接続経路を特定できません。' 'atctl devices で対象を確認してください。'; return 1; }
+      port_path=${line#*=}
     elif [[ $line == '  manufacturer='* ]]; then maker=${line#*=}
     elif [[ $line == '  product='* ]]; then product=${line#*=}
     fi
   done
 }
 verify_port() {
-  local descriptors line pattern found=0 iface=${at_interface:-2} ep_in='' ep_out=''
+  local descriptors line pattern found=0 iface=${at_interface:-2} ep_in='' ep_out='' port_path=''
   descriptors=$(atctl inspect --bus "$bus" --address "$address") ||
     { issue 機器の確認 'USB記述子を読めません。' 'Onyxの接続を確認してください。'; return 1; }
   [[ $descriptors == "Device: EG25-G $selected_usb_id bus=$bus address=$address"$'\n'* ]] ||
     { issue 機器の確認 '指定したUSB機器と照合できません。' 'atctl devices で対象を再確認してください。'; return 1; }
   pattern="^[[:space:]]*Descriptor-shape AT candidate: interface=$iface alt=0 bulk-in=(0x8[1-9a-f]) bulk-out=(0x0[1-9a-f])[[:space:]]*$"
   for line in "${(@f)descriptors}"; do
+    if [[ $line == '  port-path='* ]]; then
+      [[ -z $port_path && -n ${line#*=} ]] ||
+        { issue 機器の確認 'USB接続経路を特定できません。' 'atctl inspect で対象を確認してください。'; return 1; }
+      port_path=${line#*=}
+      continue
+    fi
     [[ $line =~ $pattern ]] || continue
     [[ -z $bulk_in || ( $bulk_in == $match[1] && $bulk_out == $match[2] ) ]] || continue
     ep_in=$match[1] ep_out=$match[2]
     (( ++found ))
   done
+  [[ $port_path == "$selected_port_path" ]] ||
+    { issue 機器の確認 'USB接続経路が一覧と異なります。' 'atctl devices で対象を再確認してください。'; return 1; }
   (( found == 1 )) || { issue 機器の確認 "ATポートを1組に特定できません。" "atctl inspect --bus $bus --address $address で確認してください。"; return 1; }
   at_interface=$iface bulk_in=$ep_in bulk_out=$ep_out
   usb=(--bus "$bus" --address "$address" --interface "$at_interface" --bulk-in "$bulk_in" --bulk-out "$bulk_out")
@@ -275,17 +298,27 @@ verify_port() {
 recheck_target() {
   local target="$bus:$address"
   list_usb_devices || return 1
-  [[ ${usb_ids[$target]:-} == "$selected_usb_id" ]] ||
+  [[ ${usb_ids[$target]:-} == "$selected_usb_id" && ${usb_paths[$target]:-} == "$selected_port_path" ]] ||
     { issue 機器の確認 '選択したOnyxを確認できません。' '機器の差し替えとUSB接続を確認し、atctl devices で対象を確認してください。'; return 1; }
   verify_port
+}
+lock_device() {
+  local device_lock="$tool_dir/.locks/usb-$bus-$address"
+  /bin/mkdir -p "$tool_dir/.locks" && : >> "$device_lock" || { issue 機器の確認 "機器の使用状況を記録できません。" "$tool_dir の書き込み権限を確認してください。"; return 1; }
+  # Keep both addresses locked until exit when a restart changes the address.
+  zsystem flock -t 0 "$device_lock" || { issue 機器の確認 "このOnyx（$bus:$address）は別の処理で使用中です。" "完了を待ってください。"; return 1; }
 }
 select_device() {
   local previous=() selected="$bus" target
   if [[ -f $output_dir/.onyx-target ]]; then
     previous=(${(s: :)$(<"$output_dir/.onyx-target")})
-    [[ $#previous == 5 && $previous[1] == <0-255> && $previous[2] == <0-255> &&
+    [[ ( $#previous == 5 || $#previous == 6 ) && $previous[1] == <0-255> && $previous[2] == <0-255> &&
        $previous[3] == <0-255> && $previous[4] == 0x8[1-9a-f] && $previous[5] == 0x0[1-9a-f] ]] ||
        { issue 記録先の確認 '記録先の .onyx-target が不正です。' '別の記録先を指定してください。'; return 1; }
+    if (( $#previous == 6 )) && ! valid_port_path "$previous[6]"; then
+      issue 記録先の確認 '記録先のUSB接続経路が不正です。' '別の記録先を指定してください。'
+      return 1
+    fi
   fi
   list_usb_devices || return 1
   if [[ -z $selected ]]; then
@@ -300,18 +333,19 @@ select_device() {
     if (( $#previous )) && [[ "$bus:$address" != "$previous[1]:$previous[2]" ]]; then
       issue 機器の確認 "前回のUSB番号（$previous[1]:$previous[2]）と異なります。" "atctl devices で確認し、目的の機器なら --bus $bus --address $address を指定してください。"; return 1
     fi
+    if (( $#previous == 6 )) && [[ ${usb_paths[$bus:$address]:-} != "$previous[6]" ]]; then
+      issue 機器の確認 '前回と同じUSB接続経路を確認できません。' "atctl devices で確認し、目的の機器なら --bus $bus --address $address を指定してください。"
+      return 1
+    fi
   fi
   target="$bus:$address"
   selected_usb_id=${usb_ids[$target]:-}
+  selected_port_path=${usb_paths[$target]:-}
   [[ -n $selected_usb_id ]] || { issue 機器の確認 '指定した番号のQuectel EG25-Gがありません。' 'atctl devices で再確認してください。'; return 1; }
   if (( $#previous )) && [[ -z $at_interface && $target == "$previous[1]:$previous[2]" ]]; then
     at_interface=$previous[3] bulk_in=$previous[4] bulk_out=$previous[5]
   fi
-  device_lock="$tool_dir/.locks/usb-$bus-$address"
-  /bin/mkdir -p "$tool_dir/.locks" && : >> "$device_lock" || { issue 機器の確認 "機器の使用状況を記録できません。" "$tool_dir の書き込み権限を確認してください。"; return 1; }
-  typeset -g device_fd
-  zsystem flock -t 0 -f device_fd "$device_lock" || { issue 機器の確認 "このOnyx（$target）は別の処理で使用中です。" "完了を待ってください。"; return 1; }
-  verify_port || return 1
+  lock_device && verify_port || return 1
   detailed_event "VID:PID=$selected_usb_id、interface=$at_interface、IN=$bulk_in OUT=$bulk_out" \
     確認済み 対象機器 "Quectel EG25-G（bus=$bus address=$address）" &&
     event 情報 記録先 "$output_dir"
@@ -480,13 +514,16 @@ check_query() {
   preset_error "$preset" '応答行を照合できません' "$recovery"
   return 1
 }
+save_target() {
+  print -r -- "$bus $address $at_interface $bulk_in $bulk_out${selected_port_path:+ $selected_port_path}" > "$work/target" &&
+    /bin/mv -f "$work/target" "$output_dir/.onyx-target" ||
+    { issue 記録先の確認 'USB番号を保存できません。' '記録先の書き込み権限と空き容量を確認してください。'; return 1; }
+}
 identify_modem() {
   check_query modem-response 'モデム応答の確認' '' 'モデムの応答を確認できません' &&
     check_query model '機種の確認' '^(\+CGMM: *)?"?EG25(-G)?"?$' \
       '機種をEG25-Gと照合できません' 'Onyxの接続を確認してください。' || return 1
-  print -r -- "$bus $address $at_interface $bulk_in $bulk_out" > "$work/target" &&
-    /bin/mv -f "$work/target" "$output_dir/.onyx-target" &&
-    event 確認済み モデム '応答正常・機種一致'
+  save_target && event 確認済み モデム '応答正常・機種一致'
 }
 
 read_config() {

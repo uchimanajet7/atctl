@@ -57,8 +57,9 @@ atctl send ATI
 atctl tui
 ```
 
-現在のUSB接続先は`atctl devices`で確認します。想定したモデムが表示されない
-場合は`atctl devices --all-usb`を実行し、
+現在のUSB接続先は`atctl devices`で確認します。`port-path`が表示される場合は、
+そのバス上の接続経路を示します。同じ差し口の機器を入れ替えても経路は同じです。
+想定したモデムが表示されない場合は`atctl devices --all-usb`を実行し、
 [トラブルシューティング](docs/TROUBLESHOOTING.md)
 を参照してください。
 

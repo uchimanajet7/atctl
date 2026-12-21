@@ -13,6 +13,34 @@ if [[ ${0:t} == atctl ]]; then
   out=$XDG_STATE_HOME
   [[ $out == "$TEST_DIR"/* ]] || fail "unexpected state directory"
   print -r -- "${1:-} ${2:-} ${3:-}" >> "$out/calls"
+  bus=8 address=7 port_path=2.11.3 endpoint=0x84
+  if [[ $scenario == usb-* || $scenario == tty-color-usb || $scenario == uncertain-usb ]]; then
+    bus=1 address=4
+    if [[ -f $out/disconnected ]]; then
+      address=3
+      case $scenario in
+        usb-moved) port_path=1.11.3 ;;
+        usb-reused) address=4 port_path=1.11.3 ;;
+        usb-lost) port_path='' ;;
+        usb-invalid) port_path=2.0.3 ;;
+        usb-endpoint) endpoint=0x85 ;;
+        usb-swapped) [[ ! -e "$out/inspected" ]] || port_path=2.11.4 ;;
+        usb-inspect) [[ $1 != inspect ]] || port_path=2.11.4 ;;
+      esac
+    fi
+    if [[ $scenario == usb-no-path ]]; then port_path=''; fi
+  elif [[ $scenario == accept || $scenario == legacy-target ]]; then
+    port_path=''
+  elif [[ $scenario == path-recheck && -f $out/scanned ]]; then
+    port_path=2.11.4
+  fi
+  device() {
+    print -r -- "EG25-G ${4:-0xaaaa:0xbbbb} bus=${3:-$bus} address=$1"
+    print -r -- '  class=ef/02/01 configurations=1'
+    if [[ -n $2 ]]; then print -r -- "  port-path=$2"; fi
+    print -r -- '  manufacturer=Quectel
+  product=EG25-G'
+  }
   case $1 in
     --version) exec "$cli" --version ;;
     devices)
@@ -20,22 +48,29 @@ if [[ ${0:t} == atctl ]]; then
         mv "$out/disconnect" "$out/disconnected"
         exit 0
       fi
-      print -r -- 'EG25-G 0xaaaa:0xbbbb bus=8 address=7
-  manufacturer=Quectel
-  product=EG25-G'
-      if [[ $scenario == multiple ]]; then
-        print -r -- 'EG25-G 0xaaaa:0xbbbb bus=8 address=9
-  manufacturer=Quectel
-  product=EG25-G'
+      device "$address" "$port_path"
+      if [[ $scenario == multiple || $scenario == usb-existing ]]; then
+        device 9 1.11.3
+      elif [[ -f $out/disconnected ]]; then
+        case $scenario in
+          usb-ambiguous) device 9 "$port_path" ;;
+          usb-other)
+            device 9 2.11.4
+            device 3 "$port_path" 2
+            device 5 "$port_path" 1 0xaaaa:0xcccc ;;
+        esac
       fi
       exit 0 ;;
     inspect)
-      [[ "$*" == 'inspect --bus 8 --address 7' ]] || fail "wrong device"
-      print -r -- 'Device: EG25-G 0xaaaa:0xbbbb bus=8 address=7
-  Descriptor-shape AT candidate: interface=2 alt=0 bulk-in=0x84 bulk-out=0x03'
+      [[ "$*" == "inspect --bus $bus --address $address" ]] || fail "wrong device"
+      if [[ -f $out/disconnected ]]; then touch "$out/inspected"; fi
+      print -r -- "Device: EG25-G 0xaaaa:0xbbbb bus=$bus address=$address"
+      print -r -- '  class=ef/02/01 configurations=1'
+      if [[ -n $port_path ]]; then print -r -- "  port-path=$port_path"; fi
+      print -r -- "  Descriptor-shape AT candidate: interface=2 alt=0 bulk-in=$endpoint bulk-out=0x03"
       exit 0 ;;
-    preset)   file="$root/examples/presets/quectel.toml" ;;
-    sequence) file="$root/examples/sequences/soracom.toml" ;;
+    preset)   file="$TEST_DIR/examples/presets/quectel.toml" ;;
+    sequence) file="$TEST_DIR/examples/sequences/soracom.toml" ;;
     *) fail "unexpected operation $1" ;;
   esac
   name=$3
@@ -52,7 +87,8 @@ if [[ ${0:t} == atctl ]]; then
     exit 0
   fi
   [[ $2 == run && -s "$out/$name.show" && " $* " == *' --json '* ]] || fail "unexpected run"
-  [[ "$*" == *'--bus 8 --address 7 --interface 2 --bulk-in 0x84 --bulk-out 0x03'* ]] || fail "USB target"
+  [[ "$*" == *"--bus $bus --address $address --interface 2 --bulk-in 0x84 --bulk-out 0x03"* ]] || fail "USB target"
+  [[ " $* " != *' --no-mask '* ]] || fail 'unexpected unmasked request'
   print -r -- "$name" >> "$out/executed"
   if [[ $1 == sequence ]]; then
     [[ " $* " == *' --yes '* ]] || fail 'missing approval'
@@ -130,7 +166,7 @@ if [[ ${0:t} == atctl ]]; then
       elif [[ -f "$out/scanned" ]]; then
         sample=lte-scan-02
       fi
-      touch "$out/scanned"
+      if [[ $name == band-scan-quectel ]]; then touch "$out/scanned"; fi
       "$TEST_NODE" -e '
         const {atctl} = require(process.argv[1]);
         const scenario = process.env.scenario;
@@ -187,7 +223,7 @@ if [[ ${0:t} == atctl ]]; then
   esac
   cmd=$(plutil -extract operation.command raw -o - "$out/$name.show")
   end=OK
-  if [[ $name == restart-modem && $scenario == uncertain ]]; then end=''; fi
+  if [[ $name == restart-modem && ( $scenario == uncertain || $scenario == uncertain-usb ) ]]; then end=''; fi
   if [[ $scenario == rssi-error && $name == band-scan-rssi-on-quectel ]]; then end=ERROR; fi
   # The mock's commands and replies are fixed single-line ASCII strings.
   printf '{"operation":{"command":"%s"},"status":"ok","lines":["%s","%s","%s"]}\n' \
@@ -201,7 +237,14 @@ export TEST_NODE=$(command -v node)
 export TEST_DIR=$(mktemp -d "${TMPDIR:-$root/target}/lte-check.XXXXXXXX")
 [[ -d $TEST_DIR && ${TEST_DIR:t} == lte-check.* ]] || fail 'Test directory'
 trap 'rm -rf -- "$TEST_DIR"' EXIT
-mkdir "$TEST_DIR/bin"
+# Keep the simulated USB locks separate from real collection, even when the
+# fixture uses the same bus and address. Use the unmodified scripts and TOML.
+TEST_DIR=${TEST_DIR:A}
+scripts="$TEST_DIR/examples/${here:t}"
+mkdir -p "$TEST_DIR/bin" "$scripts"
+cp "$here"/{restart-modem,record-operator-list,record-lte-signals} "$scripts/"
+ln -s "$here/lib" "$scripts/lib"
+ln -s "$root/examples"/{presets,sequences} "$TEST_DIR/examples/"
 ln -s "${0:A}" "$TEST_DIR/bin/atctl"
 export PATH="$TEST_DIR/bin:/usr/bin:/bin" NO_COLOR=1 TERM=dumb TMPDIR="$TEST_DIR"
 [[ $(command -v atctl) == "$TEST_DIR/bin/atctl" ]] || fail 'CLI isolation'
@@ -213,24 +256,33 @@ run_case() {
   export scenario=$3
   shift 3
   (( ++cases ))
-  out="$TEST_DIR/case $cases"
+  out=${reuse:-"$TEST_DIR/case $cases"}
   if [[ $scenario == output-file ]]; then : > "$out"; fi
-  local -a args=("$here/$app" --output-dir "$out" --progress plain "$@")
+  local -a args=("$scripts/$app" --output-dir "$out" --progress plain "$@")
   local rc=0
   if [[ $scenario == missing-atctl ]]; then
     # The scripts use /bin/zsh. Hide both the fake and any installed CLI.
     PATH="$TEST_DIR" "${args[@]}" </dev/null > "$TEST_DIR/console" 2>&1 || rc=$?
   elif [[ $scenario == tty-* ]]; then
-    args=("$here/$app" --output-dir "$out" "$@")
+    args=("$scripts/$app" --output-dir "$out" "$@")
     zpty progress 'export TERM=xterm-256color; stty cols 42; if [[ $scenario == tty-color* ]]; then unset NO_COLOR; fi; "${args[@]}" || rc=$?; print -r -- "$rc" > "$TEST_DIR/exit-$cases"'
-    if [[ $app == restart-modem ]]; then zpty -wn progress $'y\n'; fi
+    if [[ $app == restart-modem ]]; then
+      zpty -wn progress $'y\n'
+      if [[ $scenario == tty-color-usb ]]; then zpty -wn progress $'Y\n'; fi
+    fi
     zpty -r progress > "$TEST_DIR/console"
     zpty -d progress
     rc=$(<"$TEST_DIR/exit-$cases")
-  elif [[ $scenario == accept || $scenario == cancel || $scenario == uncertain* || $scenario == retry-input ]]; then
+  elif [[ $app == restart-modem && $scenario == (accept|cancel|uncertain*|retry-input|usb-*) ]]; then
     local answer=''
     [[ $scenario == cancel ]] || answer=yes
     if [[ $scenario == retry-input ]]; then answer=$'x\ny'; fi
+    case $scenario in
+      usb-decline) answer=$'yes\nno' ;;
+      usb-empty) answer=$'yes\n' ;;
+      usb-retry) answer=$'yes\nx\nYES' ;;
+      usb-*|uncertain-usb) answer=$'yes\ny' ;;
+    esac
     # Keep a terminal open through the confirmation, including an empty Return.
     zpty restart '"${args[@]}" || rc=$?; print -r -- "$rc" > "$TEST_DIR/exit-$cases"'
     zpty -wn restart "$answer"$'\n'
@@ -359,7 +411,12 @@ scan=record-lte-signals
 rss=band-scan-rssi-on-quectel
 tcp=soracom-unified-endpoint-tcp-send-check
 for app in "$scan" record-operator-list restart-modem; do
-  help=$("$here/$app" --help)
+  help=$("$scripts/$app" --help)
+  [[ $help == *'1台なら自動選択'*'restart-modem'*'--bus 番号 --address 番号'* ]] ||
+    fail "$app --help USB selection"
+  if [[ $app == restart-modem ]]; then
+    [[ $help == *'USB切断、再検出'*'port-path'*'新しい番号を保存'* ]] || fail 'restart USB confirmation help'
+  fi
   for word in '時刻  [状態]  操作  詳細' '[入力待ち]' '[待機中]' '[確認済み]' '[完了]' '[結果不明]' 'ATコマンド' 'collection-events.log' 'atctl/logs/' '--progress plain' 'NO_COLOR=1'; do
     [[ $help == *"$word"* ]] || fail "$app --help missing $word"
   done
@@ -443,7 +500,13 @@ expect_count "$rss" 0
 expect_order '[情報] 再起動要求 AT+CFUN=1,1' '[注意] 再起動手順' '[入力待ち] 再起動しますか？ [y/N]' \
   '[確認済み] 再起動の承認' '[実行中] 再起動要求 AT+CFUN=1,1' '[確認済み] 再起動要求の受付' \
   '[待機中] USB切断' '[確認済み] USB切断' '[待機中] USB再検出' '[確認済み] USB再検出 Onyx候補' \
-  '[完了] 再起動手順' '未確認 LTEの復帰' '記録先' '[情報] 次の操作' '単発で確認する場合' 'record-lte-signals --output-dir' '--bus 8 --address 7'
+  '[完了] 再起動手順' '未確認 LTEの復帰' '記録先' '[情報] 次の操作' '同じ機器であることを確認し' \
+  '単発で確認する場合' 'record-lte-signals --output-dir'
+reject_display '再起動前と同じOnyx' '新しいUSB番号' '電波測定結果' '通信結果' '次の定期測定'
+[[ $(<"$out/.onyx-target") == '8 7 2 0x84 0x03' ]] || fail 'target without a port path'
+reuse="$out" run_case 0 record-operator-list legacy-target
+reuse="$out" run_case 0 "$scan" normal
+[[ $(<"$out/.onyx-target") == '8 7 2 0x84 0x03 2.11.3' ]] || fail 'existing five-field target'
 reject_display '電波測定結果' '通信結果' '次の定期測定'
 for scenario in uncertain uncertain-extra; do
   run_case 1 restart-modem "$scenario"
@@ -453,11 +516,108 @@ for scenario in uncertain uncertain-extra; do
 done
 run_case 0 restart-modem retry-input
 expect_order '[入力待ち]' '[注意] 確認入力' '[入力待ち]' '[確認済み] 再起動の承認'
+reject_display '再起動前と同じOnyx' '新しいUSB番号'
 expect_count restart-modem 1
 run_case 1 restart-modem noninteractive
 expect_count restart-modem 0
 expect_display '[取消] 再起動手順' 'ターミナルから直接実行'
 print 'PASS restart cancellation, unknown acceptance, confirmation and simulated USB disconnect/reconnect'
+
+# Replay 1:4 -> 1:3. No AT traffic is permitted on the rediscovered device
+# until the next explicitly invoked script.
+old_target='1 4 2 0x84 0x03 2.11.3'
+new_target='1 3 2 0x84 0x03 2.11.3'
+prompt_text='再起動前と同じOnyxですか？ [y/N]'
+expect_restart_only() {
+  [[ "${(j: :)executed}" == 'modem-response model restart-modem' && $#records == 0 ]] ||
+    fail "$scenario unexpected modem activity or saved scan"
+}
+run_case 0 restart-modem usb-change
+expect_restart_only
+expect_order '[確認済み] USB再検出 Onyx候補（bus=1 address=3）' 'USB番号 1:4 → 1:3' \
+  'USB接続経路 2.11.3' "$prompt_text" '新しいUSB番号（1:3）を保存しました。' '[完了] 再起動手順' '未確認 LTEの復帰'
+reject_display '--bus' 'AT+CGSN'
+[[ $(<"$out/.onyx-target") == "$new_target" ]] || fail 'new address not saved'
+reuse="$out" run_case 0 record-operator-list usb-change
+expect_count available-operators 1
+expect_field 1 context.address 3
+expect_field 1 atctl.operation.command 'AT+COPS=?'
+reuse="$out" run_case 0 "$scan" usb-change --interval-seconds 4 --duration-seconds 5
+expect_count band-scan-quectel 2
+expect_count restart-modem 1
+expect_row '2 0 0 0 0'
+[[ " $executed[*] " != *soracom-* && $#records == 3 ]] || fail 'unexpected traffic or recording count'
+"$TEST_NODE" "$here/tests/check-viewer.mjs" "$out"/*/lte-scan-*.json "$out"/*/operator-scan-*.json
+reuse="$out" run_case 0 "$scan" usb-change
+expect_count band-scan-quectel 3
+(( $#records == 4 )) || fail 'single scan after restart'
+for i in {1..4}; do
+  expect_field "$i" context.site_id "$(<"$out/.onyx-site")"
+  expect_field "$i" context.bus 1
+  expect_field "$i" context.address 3
+  expect_field "$i" context.interface 2
+  expect_field "$i" context.bulk_in 0x84
+  expect_field "$i" context.bulk_out 0x03
+done
+if grep -q '2\.11\.3' "${records[@]}"; then fail 'USB port path in measurements'; fi
+reuse="$out" run_case 1 "$scan" usb-moved
+expect_count modem-response 4
+expect_display '前回と同じUSB接続経路を確認できません。'
+[[ $(<"$out/.onyx-target") == "$new_target" ]] || fail 'follow-up replaced saved path'
+print 'PASS 1:4 -> 1:3, operator list, periodic and single scans, saved site and viewer'
+
+for scenario in usb-decline usb-empty usb-moved usb-reused usb-lost usb-no-path usb-invalid usb-ambiguous \
+                usb-endpoint usb-inspect usb-swapped uncertain-usb; do
+  run_case 1 restart-modem "$scenario"
+  expect_restart_only
+  expected_target=$old_target
+  if [[ $scenario == usb-no-path ]]; then expected_target='1 4 2 0x84 0x03'; fi
+  [[ $(<"$out/.onyx-target") == "$expected_target" ]] || fail "$scenario changed saved target"
+  reject_display '[完了]' '再起動要求は未送信です' '単発で確認する場合' 'を保存しました。'
+  case $scenario in
+    usb-decline|usb-empty|usb-swapped)
+      expect_order "$prompt_text" '[停止] 再起動手順' '新しいUSB番号は保存していません。' ;;
+    *) reject_display "$prompt_text" ;;
+  esac
+  case $scenario in
+    usb-decline)
+      reuse="$out" run_case 1 record-operator-list usb-change
+      expect_restart_only
+      expect_display '前回のUSB番号（1:4）と異なります。'
+      reuse="$out" run_case 0 record-operator-list usb-change --bus 1 --address 3
+      expect_count available-operators 1 ;;
+    usb-moved|usb-reused|usb-lost|usb-no-path) expect_display '再起動前と同じUSB接続経路を確認できません。' ;;
+    usb-invalid) expect_display 'USB接続経路を特定できません。' ;;
+    usb-ambiguous) expect_display '複数の候補' ;;
+    usb-inspect) expect_display 'USB接続経路が一覧と異なります。' ;;
+    usb-endpoint) expect_display 'ATポートを1組に特定できません。' ;;
+    usb-swapped) expect_display '選択したOnyxを確認できません。' ;;
+    uncertain-usb) expect_display '再起動要求の受付結果は不明です。' ;;
+  esac
+done
+zmodload zsh/system
+zsystem flock -t 0 -f held_fd "$scripts/.locks/usb-1-3" || fail 'lock simulated new address'
+run_case 1 restart-modem usb-locked
+zsystem flock -u "$held_fd"
+expect_restart_only
+expect_display 'このOnyx（1:3）は別の処理で使用中です。'
+reject_display "$prompt_text" '[完了]'
+[[ $(<"$out/.onyx-target") == "$old_target" ]] || fail 'locked target replaced'
+run_case 0 restart-modem usb-existing --bus 1 --address 4
+expect_display '新しいUSB番号（1:3）を保存しました。' '--bus 1 --address 3'
+run_case 0 restart-modem usb-other
+expect_display '新しいUSB番号（1:3）を保存しました。' '--bus 1 --address 3'
+run_case 0 restart-modem usb-retry
+expect_order "$prompt_text" '[注意] 確認入力' "$prompt_text" '新しいUSB番号（1:3）を保存しました。'
+expect_restart_only
+run_case 0 restart-modem tty-color-usb
+grep -Fq $'\033[33m[入力待ち]' "$TEST_DIR/console" || fail 'address prompt color'
+grep -Fq "  $prompt_text" "$TEST_DIR/console" || fail 'narrow address prompt'
+expect_restart_only
+run_case 1 "$scan" path-recheck --interval-seconds 4 --duration-seconds 5
+expect_count band-scan-quectel 1
+expect_display '選択したOnyxを確認できません。'
+print 'PASS refusal, USB mismatches, ambiguity, recheck, explicit selection and narrow terminal'
 
 for traffic in '+QPING: 0,4,4,0,1,3,2' '+QNTP: 0,"2026/01/15,09:00:00+36"' '+QIURC: "dnsgip",0,2,120' \
     '+QIOPEN: 0,0' 'SEND OK' '+QISEND: 19,19,0' '+QIRD: 42' '+QIURC: "recv",0' 'AT+QICLOSE=0' '{"atctl_lte_seq":1}'; do
@@ -528,7 +688,7 @@ for method in ping ntp dns tcp; do
   fi
   print -r -- "PASS two scans with $method between them"
   # Read this site's list after measurement, just as in the user guide.
-  "$here/record-operator-list" --output-dir "$out" --progress plain </dev/null > "$TEST_DIR/console" 2>&1 ||
+  "$scripts/record-operator-list" --output-dir "$out" --progress plain </dev/null > "$TEST_DIR/console" 2>&1 ||
     { cat "$TEST_DIR/console" >&2; fail "operator list after $method"; }
   "$TEST_NODE" "$here/tests/check-viewer.mjs" "${records[@]}" "$out"/*/operator-scan-*.json
 done
@@ -662,7 +822,7 @@ for method in ping ntp dns tcp; do
     assert(Date.parse(extra.scheduled_at) <= Date.parse(extra.started_at));
     assert(Date.parse(extra.started_at) < Date.parse(next.scheduled_at));
   ' "$out/collection-events.log" "${records[@]}"
-  "$here/record-operator-list" --output-dir "$out" --progress plain </dev/null > "$TEST_DIR/console" 2>&1 ||
+  "$scripts/record-operator-list" --output-dir "$out" --progress plain </dev/null > "$TEST_DIR/console" 2>&1 ||
     fail "operator list after $method"
   "$TEST_NODE" "$here/tests/check-viewer.mjs" "${records[@]}" "$out"/*/operator-scan-*.json
   print -r -- "PASS $method immediate scan and unchanged regular schedule"

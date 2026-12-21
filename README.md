@@ -56,8 +56,10 @@ atctl send ATI
 atctl tui
 ```
 
-Use `atctl devices` to find the current USB target. If the expected modem is not
-shown, run `atctl devices --all-usb` and follow the
+Use `atctl devices` to find the current USB target. When available,
+`port-path` shows the connection on that bus. Different modems can use the
+same port. If the expected modem is missing, run `atctl devices --all-usb`
+and follow the
 [troubleshooting guide](docs/TROUBLESHOOTING.md).
 
 ## Main Workflows
